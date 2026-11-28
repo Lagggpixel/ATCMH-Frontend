@@ -65,7 +65,7 @@
     border: 1px solid var(--dashboard-border, #d0d7de);
     border-radius: 14px;
     background: var(--dashboard-surface, #ffffff);
-    color: var(--dashboard-text, #12264a);
+    color: var(--dashboard-ink, #12264a);
     box-shadow: 0 18px 46px rgb(0 0 0 / 28%);
 }
 
@@ -125,7 +125,7 @@
 
 .closeButton:hover {
     background: color-mix(in srgb, var(--dashboard-border, #d0d7de) 45%, transparent);
-    color: var(--dashboard-text, #12264a);
+    color: var(--dashboard-ink, #12264a);
 }
 
 .messages {
@@ -241,7 +241,7 @@
 
 .authorName {
     font-weight: 700;
-    color: var(--dashboard-text, #12264a);
+    color: var(--dashboard-ink, #12264a);
 }
 
 .roleBadge {
@@ -276,7 +276,7 @@
 .bubbleStaff {
     background: var(--dashboard-surface, #ffffff);
     border: 1px solid var(--dashboard-border, #d0d7de);
-    color: var(--dashboard-text, #12264a);
+    color: var(--dashboard-ink, #12264a);
     border-bottom-left-radius: 4px;
 }
 
@@ -366,7 +366,7 @@
 
 .discordFooter p {
     margin: 0 0 8px;
-    color: var(--dashboard-text, #12264a);
+    color: var(--dashboard-ink, #12264a);
     font-weight: 600;
 }
 
@@ -398,7 +398,7 @@
 .recheckButton {
     border: 1px solid var(--dashboard-border, #d0d7de);
     background: transparent;
-    color: var(--dashboard-text, #12264a);
+    color: var(--dashboard-ink, #12264a);
 }
 
 .composerArea {
@@ -479,7 +479,7 @@
 }
 
 .attachButton:not(:disabled):hover {
-    color: var(--dashboard-text, #12264a);
+    color: var(--dashboard-ink, #12264a);
     background: color-mix(in srgb, var(--dashboard-border, #d0d7de) 35%, transparent);
 }
 
@@ -507,11 +507,16 @@
     border: 1px solid var(--dashboard-border, #d0d7de);
     border-radius: 8px;
     background: var(--dashboard-canvas, #f6f3ee);
-    color: var(--dashboard-text, #12264a);
+    color: var(--dashboard-ink, #12264a);
     font: inherit;
     font-size: 14px;
     line-height: 1.4;
     resize: none;
+}
+
+.input::placeholder {
+    color: var(--dashboard-muted, #57606a);
+    opacity: 1;
 }
 
 .input:focus-visible {
