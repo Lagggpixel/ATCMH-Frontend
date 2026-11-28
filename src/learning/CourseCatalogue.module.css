@@ -52,3 +52,18 @@
 .prerequisiteComplete, .prerequisiteIncomplete { flex: 0 0 auto; color: var(--dashboard-muted); font-size: .78rem; font-weight: 750; white-space: nowrap; }
 .prerequisiteComplete { color: var(--dashboard-success-text); }
 .card p.unavailablePrerequisites { margin: 0; border-left: 2px solid var(--dashboard-warning-text); padding-left: 10px; color: var(--dashboard-warning-text); font-size: .84rem; line-height: 1.45; }
+
+.examCard { grid-column: 1 / -1; }
+.examCard .cardBody { padding: 4px; }
+@media (min-width: 901px) {
+    .examCard .cardBody {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 24px;
+    }
+    .examCard .cardBody:has(.prerequisites) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto; }
+    .examCard .cardSummary p { margin-bottom: 0; }
+    .examCard .prerequisites { margin: 0; border-top: 0; border-left: 1px solid var(--dashboard-border); padding: 0 0 0 24px; }
+    .examCard .openCourse { min-width: 136px; margin-top: 0; }
+}

@@ -15,11 +15,16 @@ import {
 import {usePortalAuth} from "@/src/platform/auth/PortalAuthProvider";
 import styles from "./CourseCatalogue.module.css";
 
-function courseCover(course: LearnerCourseSummary) {
+function coursePresentation(course: LearnerCourseSummary) {
+    switch (course.slug) {
+        case "atc-school": return {order: 0, cover: "/assets/courses/ground.webp"};
+        case "atc-course": return {order: 1, cover: "/assets/courses/tower.webp"};
+        case "atc": return {order: 3, cover: null};
+    }
     const subject = `${course.slug} ${course.title}`.toLowerCase();
-    if (subject.includes("tower") && !subject.includes("ground")) return "/assets/courses/tower.webp";
-    if (subject.includes("ground") && !subject.includes("tower")) return "/assets/courses/ground.webp";
-    return "/assets/courses/airport.webp";
+    if (subject.includes("tower") && !subject.includes("ground")) return {order: 2, cover: "/assets/courses/tower.webp"};
+    if (subject.includes("ground") && !subject.includes("tower")) return {order: 2, cover: "/assets/courses/ground.webp"};
+    return {order: 2, cover: "/assets/courses/airport.webp"};
 }
 
 interface ActiveGate {
@@ -109,6 +114,9 @@ export default function CourseCatalogue({
         </main>;
     }
 
+    const catalogue = courses.map(course => ({course, ...coursePresentation(course)}))
+        .sort((first, second) => first.order - second.order);
+
     return <main className={styles.catalogue} aria-labelledby="course-catalogue-title" data-course-page>
         <header className={styles.intro}>
             <h1 id="course-catalogue-title">Ground School</h1>
@@ -118,21 +126,25 @@ export default function CourseCatalogue({
         {unavailable ? <div className={styles.empty} role="status"><h2>Ground School is temporarily unavailable</h2><p>Please try again in a moment.</p><Link href="/ground-school">Try again<ArrowRightIcon size={18}/></Link></div>
             : courses.length === 0 ? <div className={styles.empty}><h2>No Ground School courses available yet</h2><p>Published Ground School courses will appear here when they are ready.</p></div>
             : <section className={styles.grid} aria-label="Available Ground School courses">
-                {courses.map((course, index) => {
+                {catalogue.map(({course, cover}, index) => {
                     const isEnrolled = Boolean(course.enrolled);
                     const isCompleted = course.enrollmentStatus === "completed";
                     const canOpenDirectly = isEnrolled && Boolean(groundSchool?.inDiscord);
-                    return <article className={styles.card} key={course.id}>
-                        <Image className={styles.cover} src={courseCover(course)} alt="" width={1200} height={480} loading={index < 4 ? "eager" : "lazy"} sizes="(max-width: 650px) calc(100vw - 64px), (max-width: 1280px) calc((100vw - 112px) / 2), 566px"/>
+                    return <article className={cover ? styles.card : `${styles.card} ${styles.examCard}`} key={course.id}>
+                        {cover ? <Image className={styles.cover} src={cover} alt="" width={1200} height={480}
+                            loading={index < 2 ? "eager" : "lazy"}
+                            sizes="(max-width: 650px) calc(100vw - 66px), (max-width: 900px) calc((100vw - 114px) / 2), (max-width: 1280px) calc((100vw - 160px) / 2), 560px"/> : null}
                         <div className={styles.cardBody}>
-                            <div className={styles.cardHeading}>
-                                <h2>{course.title}</h2>
-                                {course.locked ? <span className={styles.lockedBadge}>Locked</span>
-                                    : isCompleted ? <span className={styles.enrolledBadge}>Completed</span>
-                                    : isEnrolled ? <span className={styles.enrolledBadge}>Enrolled</span>
-                                    : null}
+                            <div className={styles.cardSummary}>
+                                <div className={styles.cardHeading}>
+                                    <h2>{course.title}</h2>
+                                    {course.locked ? <span className={styles.lockedBadge}>Locked</span>
+                                        : isCompleted ? <span className={styles.enrolledBadge}>Completed</span>
+                                        : isEnrolled ? <span className={styles.enrolledBadge}>Enrolled</span>
+                                        : null}
+                                </div>
+                                <p>{course.description || "A guided ATCMH Ground School course."}</p>
                             </div>
-                            <p>{course.description || "A guided ATCMH Ground School course."}</p>
                             {(course.prerequisites.length > 0 || course.hasUnavailablePrerequisites) ? <div className={styles.prerequisites}>
                                 <h3 className={styles.prerequisiteHeading}>Prerequisites</h3>
                                 {course.prerequisites.length > 0 ? <ul className={styles.prerequisiteList}>
