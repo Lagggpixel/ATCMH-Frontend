@@ -7,6 +7,9 @@ import { AttemptReviewDetails } from "@/src/lib/attempt-review-details";
 import { getVerifiedLearnerIdentity } from "@/src/lib/learner-session";
 import { resolveLearnerAccess } from "@/src/lib/learner-access";
 import {homeLoginHref} from "@/src/platform/auth/login-routing";
+import { groundSchoolAssessmentCourse, GROUND_SCHOOL_PASS_MARK } from "@/src/lib/ground-school-assessments";
+import { readGroundSchoolFailure } from "@/src/lib/ground-school-retry";
+import { RetryLocalTime } from "../../RetryLocalTime";
 
 interface AttemptResultPageProps {
   params: Promise<{ attemptId: string }>;
@@ -30,6 +33,8 @@ export default async function AttemptResultPage({ params }: AttemptResultPagePro
     notFound();
   }
   const review = getAttemptReview(attempt.questionSnapshot);
+  const covered = Boolean(groundSchoolAssessmentCourse(attempt.quizId));
+  const retryAt = covered ? await readGroundSchoolFailure(attempt.id) : null;
   return (
     <main className="attempt-result-page">
       <article className="attempt-result-card" aria-labelledby="page-title">
@@ -37,7 +42,10 @@ export default async function AttemptResultPage({ params }: AttemptResultPagePro
           <p className="eyebrow">Quiz result</p>
           <h1 id="page-title">Your attempt</h1>
           <strong className="attempt-result-score" aria-label={`Score ${attempt.percentage} percent`}>{attempt.percentage}%</strong>
-          <p className="attempt-result-message">Your result has been recorded.</p>
+          <p className="attempt-result-message">{covered
+            ? `${attempt.percentage >= GROUND_SCHOOL_PASS_MARK ? "Passed" : "Did not pass"} · Pass mark ${GROUND_SCHOOL_PASS_MARK}%`
+            : "Your result has been recorded."}</p>
+          {retryAt !== null ? <p>Next retry (your local time): <RetryLocalTime retryAt={retryAt} /></p> : null}
         </header>
         <dl className="attempt-result-stats">
           <div><dt>Correct answers</dt><dd>{attempt.score}</dd></div>

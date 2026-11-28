@@ -43,6 +43,7 @@ export function attemptCompletedAuditEvent(input: AttemptAuditIdentity & {
   total: number;
   percentage: number;
   submissionReason: "manual" | "timeout";
+  groundSchoolFailure?: boolean;
 }): DashboardAuditEvent {
   return {
     action: input.submissionReason === "timeout" ? "exam.attempt.timed_out" : "exam.attempt.submitted",
@@ -61,6 +62,7 @@ export function attemptCompletedAuditEvent(input: AttemptAuditIdentity & {
       total: input.total,
       percentage: input.percentage,
       submissionReason: input.submissionReason,
+      ...(input.groundSchoolFailure ? { groundSchoolFailure: true } : {}),
       submittedAt: input.submittedAt.toISOString(),
     },
   };

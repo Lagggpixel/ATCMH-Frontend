@@ -3,6 +3,7 @@ import { queryReadOnly } from "./db";
 import type { StoredAttempt } from "./attempt-service";
 import type { LearnerAccessContext } from "./learner-access";
 import { isPublishedCourseQuiz } from "./course-api-client";
+import { groundSchoolAssessmentCourse } from "./ground-school-assessments";
 
 export interface QuizSummary {
   id: string;
@@ -166,6 +167,8 @@ export async function getQuiz(id: string): Promise<Quiz | null> {
 export async function getQuizForLearner(id: string, context: LearnerAccessContext): Promise<Quiz | null> {
   if (!isQuizId(id)) throw new Error("Quiz IDs must be UUIDs");
   if (!isDiscordId(context.discordId)) throw new Error("Discord IDs must be valid snowflakes");
+  const assessmentCourse = groundSchoolAssessmentCourse(id);
+  if (assessmentCourse) return await isPublishedCourseQuiz(assessmentCourse, id) ? getQuiz(id) : null;
   if (context.canAccessPrivateQuizzes) return getQuiz(id);
 
   const [gate] = await readOnlyQuery<Array<RowDataPacket & { id: string; is_private: number }>>(

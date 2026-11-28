@@ -4,9 +4,11 @@ import { getVerifiedLearnerIdentity } from "@/src/lib/learner-session";
 import AttemptForm from "./AttemptForm";
 import { toAttemptQuestions } from "./attempt-form-model";
 import { getVerifiedAttemptStart } from "@/src/lib/attempt-start-session";
-import { orderAttemptQuestions } from "@/src/lib/attempt-start-contract";
+import { attemptIdForStart, orderAttemptQuestions } from "@/src/lib/attempt-start-contract";
 import { resolveLearnerAccess } from "@/src/lib/learner-access";
 import {homeLoginHref} from "@/src/platform/auth/login-routing";
+import { groundSchoolAssessmentCourse } from "@/src/lib/ground-school-assessments";
+import { isCurrentGroundSchoolStart } from "@/src/lib/ground-school-retry";
 
 interface AttemptPageProps {
   params: Promise<{ quizId: string }>;
@@ -23,11 +25,22 @@ export default async function QuizAttemptPage({ params }: AttemptPageProps) {
     ? getQuizForLearner(quizId, {...access, courseId: attemptStart.courseId})
     : getQuizForLearner(quizId, access)).catch(() => null);
   if (!quiz) notFound();
-  if (!attemptStart) redirect(`/exams/quizzes/${encodeURIComponent(quiz.id)}`);
+  const covered = Boolean(groundSchoolAssessmentCourse(quiz.id));
+  if (!attemptStart || (covered && !await isCurrentGroundSchoolStart(attemptStart))) {
+    redirect(`/exams/quizzes/${encodeURIComponent(quiz.id)}`);
+  }
+  const renderedAttemptId = covered ? attemptIdForStart(attemptStart) : undefined;
   const questions = orderAttemptQuestions(quiz.questions, quiz.randomizeQuestions, attemptStart.nonce);
   return (
     <main aria-labelledby="page-title" className="attempt-page">
-      <AttemptForm deadline={attemptStart.deadline} quizId={quiz.id} quizTitle={quiz.title} questions={toAttemptQuestions(questions)} />
+      <AttemptForm
+        key={renderedAttemptId}
+        renderedAttemptId={renderedAttemptId}
+        deadline={attemptStart.deadline}
+        quizId={quiz.id}
+        quizTitle={quiz.title}
+        questions={toAttemptQuestions(questions)}
+      />
     </main>
   );
 }

@@ -39,8 +39,17 @@ export function createAttemptStart(
   nowSeconds = Math.floor(Date.now() / 1_000),
   createNonce = () => randomBytes(24).toString("base64url"),
 ): AttemptStart & { token: string } {
+  const start = createAttemptStartData(input, nowSeconds, createNonce);
+  return { ...start, token: signAttemptStart(secret, start) };
+}
+
+export function createAttemptStartData(
+  input: { discordId: string; quizId: string; courseId?: string; timeLimitSeconds: number },
+  nowSeconds: number,
+  createNonce = () => randomBytes(24).toString("base64url"),
+): AttemptStart {
   if (input.courseId !== undefined && !quizUuid.test(input.courseId)) throw new Error("Course ID must be a valid UUID");
-  const contract: AttemptStart = {
+  return {
     discordId: input.discordId,
     quizId: input.quizId,
     ...(input.courseId && quizUuid.test(input.courseId) ? { courseId: input.courseId } : {}),
@@ -48,8 +57,11 @@ export function createAttemptStart(
     startedAt: nowSeconds,
     deadline: input.timeLimitSeconds > 0 ? nowSeconds + input.timeLimitSeconds : null,
   };
-  const payload = encode(JSON.stringify(contract));
-  return { ...contract, token: `${payload}.${signature(secret, payload)}` };
+}
+
+export function signAttemptStart(secret: string, start: AttemptStart): string {
+  const payload = encode(JSON.stringify(start));
+  return `${payload}.${signature(secret, payload)}`;
 }
 
 export function readAttemptStart(

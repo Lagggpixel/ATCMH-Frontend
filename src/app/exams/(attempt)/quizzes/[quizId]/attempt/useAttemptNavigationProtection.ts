@@ -11,6 +11,7 @@ interface UseAttemptNavigationProtectionOptions {
   answersRef: MutableRefObject<Record<string, string>>;
   onConfirmedNavigation(): Promise<boolean>;
   csrfToken?: string;
+  renderedAttemptId?: string;
 }
 
 export function useAttemptNavigationProtection({
@@ -19,6 +20,7 @@ export function useAttemptNavigationProtection({
   answersRef,
   onConfirmedNavigation,
   csrfToken,
+  renderedAttemptId,
 }: UseAttemptNavigationProtectionOptions) {
   const callbackRef = useRef(onConfirmedNavigation);
   const confirm = useConfirmation();
@@ -36,9 +38,9 @@ export function useAttemptNavigationProtection({
       getAnswers: () => answersRef.current,
       onConfirmedNavigation: () => callbackRef.current(),
       confirmNavigation: () => confirm({title: "Leave this exam?", message: ATTEMPT_NAVIGATION_MESSAGE, confirmLabel: "Submit and leave", cancelLabel: "Continue exam", tone: "danger"}),
-      sendKeepalive: (id, answers) => csrfToken ? sendAttemptKeepalive(id, answers, csrfToken) : false,
+      sendKeepalive: (id, answers) => csrfToken ? sendAttemptKeepalive(id, answers, csrfToken, fetch, renderedAttemptId) : false,
     });
     protection.install();
     return () => protection.uninstall();
-  }, [active, answersRef, csrfToken, quizId, confirm]);
+  }, [active, answersRef, csrfToken, quizId, renderedAttemptId, confirm]);
 }

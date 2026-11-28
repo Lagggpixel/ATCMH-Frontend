@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { attemptIdForStart, attemptStartCookieName, createAttemptStart, readAttemptStart } from "@/src/lib/attempt-start-contract";
+import { attemptIdForStart, attemptStartCookieName, createAttemptStart, createAttemptStartData, readAttemptStart, signAttemptStart, type AttemptStart } from "@/src/lib/attempt-start-contract";
 import { attemptStartedAuditEvent } from "@/src/lib/attempt-audit";
 import { emitDashboardAuditEvent } from "@/src/lib/dashboard-audit-client";
 import { getQuizForLearner } from "@/src/lib/exams-repository";
@@ -10,6 +10,9 @@ import { authorizeLearnerMutation } from "@/src/lib/browser-session";
 import { attemptCookieOptions } from "@/src/lib/exams-cookie";
 import { getAppBaseUrl } from "@/src/lib/app-url";
 import { isCourseId } from "@/src/lib/course-api-client";
+import { groundSchoolAssessmentCourse } from "@/src/lib/ground-school-assessments";
+import { startGroundSchoolAttempt } from "@/src/lib/ground-school-retry";
+import { withWriteTransaction } from "@/src/lib/db";
 
 export const runtime = "nodejs";
 
@@ -32,6 +35,41 @@ export async function POST(request: Request, { params }: { params: Promise<{ qui
   if (!secret || secret.length < 32) return new Response("Exam sessions are not configured", { status: 503 });
 
   const cookieName = attemptStartCookieName(quiz.id);
+  const attemptUrl = `/exams/quizzes/${encodeURIComponent(quiz.id)}/attempt`;
+  const cookieOptions = {
+    ...attemptCookieOptions(getAppBaseUrl().origin),
+    maxAge: Math.max(8 * 60 * 60, quiz.timeLimitSeconds + 60 * 60),
+  };
+  const recordStart = (start: AttemptStart) => emitDashboardAuditEvent(attemptStartedAuditEvent({
+    attemptId: attemptIdForStart(start),
+    quizId: quiz.id,
+    learnerDiscordId: identity.discordId,
+    learnerAccountId: identity.accountId,
+    actorDiscordId: identity.realActorDiscordId,
+    actorAccountId: identity.realActorAccountId,
+    impersonating: identity.impersonating,
+    startedAt: new Date(start.startedAt * 1_000),
+  }));
+  const assessmentCourse = groundSchoolAssessmentCourse(quiz.id);
+  if (assessmentCourse) {
+    try {
+      const result = await withWriteTransaction(async (connection) => {
+        const result = await startGroundSchoolAttempt(connection, quiz.id, identity.discordId,
+          (now) => createAttemptStartData({
+            discordId: identity.discordId, quizId: quiz.id, courseId: assessmentCourse, timeLimitSeconds: quiz.timeLimitSeconds,
+          }, now));
+        if ("start" in result && result.created) await recordStart(result.start);
+        return result;
+      });
+      if ("lock" in result) return Response.json({ retry: result.lock }, { status: 409 });
+      const response = NextResponse.json({ redirectTo: attemptUrl });
+      response.cookies.set(cookieName, signAttemptStart(secret, result.start), cookieOptions);
+      return response;
+    } catch {
+      return Response.json({ error: "Unable to start attempt. Please try again." }, { status: 503 });
+    }
+  }
+
   const requestCookies = request.headers.get("cookie") ?? "";
   const existingToken = requestCookies.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
   const existing = readAttemptStart(secret, existingToken, identity.discordId, quiz.id);
@@ -39,24 +77,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ qui
   // tied to the course that authorized it instead of reusing a token from a
   // different course context (or from the standalone quiz page).
   const usableExisting = existing?.courseId === requestedCourseId ? existing : undefined;
-  const response = NextResponse.json({ redirectTo: `/exams/quizzes/${encodeURIComponent(quiz.id)}/attempt` });
+  const response = NextResponse.json({ redirectTo: attemptUrl });
   if (!usableExisting) {
     const start = createAttemptStart(secret, { discordId: identity.discordId, quizId: quiz.id, courseId: requestedCourseId, timeLimitSeconds: quiz.timeLimitSeconds });
-    response.cookies.set(cookieName, start.token, {
-      ...attemptCookieOptions(getAppBaseUrl().origin),
-      maxAge: Math.max(8 * 60 * 60, quiz.timeLimitSeconds + 60 * 60),
-    });
+    response.cookies.set(cookieName, start.token, cookieOptions);
     try {
-      await emitDashboardAuditEvent(attemptStartedAuditEvent({
-        attemptId: attemptIdForStart(start),
-        quizId: quiz.id,
-        learnerDiscordId: identity.discordId,
-        learnerAccountId: identity.accountId,
-        actorDiscordId: identity.realActorDiscordId,
-        actorAccountId: identity.realActorAccountId,
-        impersonating: identity.impersonating,
-        startedAt: new Date(start.startedAt * 1_000),
-      }));
+      await recordStart(start);
     } catch {
       // The remote Dashboard may be offline, but the local durable record is required.
       return Response.json({error: "Unable to start attempt. Please try again."}, {status: 503});

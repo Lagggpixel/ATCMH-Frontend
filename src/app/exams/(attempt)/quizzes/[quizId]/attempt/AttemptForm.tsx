@@ -15,9 +15,10 @@ interface AttemptFormProps {
   quizTitle: string;
   questions: AttemptQuestion[];
   deadline: number | null;
+  renderedAttemptId?: string;
 }
 
-export default function AttemptForm({ deadline, quizId, quizTitle, questions }: AttemptFormProps) {
+export default function AttemptForm({ deadline, quizId, quizTitle, questions, renderedAttemptId }: AttemptFormProps) {
   const router = useRouter();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -26,7 +27,7 @@ export default function AttemptForm({ deadline, quizId, quizTitle, questions }: 
   const [pending, setPending] = useState(false);
   const [navigationActive, setNavigationActive] = useState(true);
   const [error, setError] = useState<string>();
-  const [secondsLeft, setSecondsLeft] = useState(() => deadline === null ? 0 : Math.max(0, deadline - Math.floor(Date.now() / 1_000)));
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const submissionStarted = useRef(false);
   const timeoutAttempted = useRef(false);
   const answersRef = useRef(answers);
@@ -63,7 +64,7 @@ export default function AttemptForm({ deadline, quizId, quizTitle, questions }: 
 
     const result = await coordinateAttemptSubmission(
       submissionStarted,
-      () => submitLearnerAttempt({ quizId, answers: answersRef.current, submissionReason, csrfToken }),
+      () => submitLearnerAttempt({ quizId, answers: answersRef.current, submissionReason, csrfToken, renderedAttemptId }),
     );
     if (result.status === "success") {
       setNavigationActive(false);
@@ -76,11 +77,12 @@ export default function AttemptForm({ deadline, quizId, quizTitle, questions }: 
     setError(result.message);
     setReviewOpen(true);
     return false;
-  }, [csrfToken, quizId, router]);
+  }, [csrfToken, quizId, renderedAttemptId, router]);
 
   useAttemptNavigationProtection({
     active: navigationActive,
     quizId,
+    renderedAttemptId,
     answersRef,
     onConfirmedNavigation: () => submit("manual", false),
     csrfToken,
@@ -108,7 +110,8 @@ export default function AttemptForm({ deadline, quizId, quizTitle, questions }: 
     else setReviewOpen(true);
   };
 
-  const timerText = `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
+  const timerText = secondsLeft === null ? "—"
+    : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
   const currentQuestion = questions[currentIndex];
   const answeredCount = questions.filter(question => Boolean(answers[question.id])).length;
   const openQuestion = (index: number) => {
