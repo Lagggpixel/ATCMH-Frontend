@@ -55,3 +55,16 @@ test("separates manual and timeout completion events with trusted notification m
     submittedAt: "2026-07-12T12:10:00.000Z",
   });
 });
+
+test("covered failures use an audit action ignored by the previous Backend's general completion webhook", () => {
+  for (const submissionReason of ["manual", "timeout"] as const) {
+    const event = attemptCompletedAuditEvent({
+      ...ids, attemptCode: ids.attemptId.replaceAll("-", ""), quizTitle: "Mock Quiz 1",
+      submittedAt: new Date("2026-11-28T12:00:00.000Z"), score: 3, total: 5, percentage: 60,
+      submissionReason, groundSchoolFailure: true,
+    });
+    assert.equal(event.action, "exam.attempt.ground_school_failed");
+    assert.equal(event.details?.submissionReason, submissionReason);
+    assert.equal(event.details?.groundSchoolFailure, true);
+  }
+});

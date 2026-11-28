@@ -46,7 +46,10 @@ export function attemptCompletedAuditEvent(input: AttemptAuditIdentity & {
   groundSchoolFailure?: boolean;
 }): DashboardAuditEvent {
   return {
-    action: input.submissionReason === "timeout" ? "exam.attempt.timed_out" : "exam.attempt.submitted",
+    // Keep the grade in the audit trail without triggering the general
+    // attempt webhook even if the previous Backend is still serving requests.
+    action: input.groundSchoolFailure ? "exam.attempt.ground_school_failed"
+      : input.submissionReason === "timeout" ? "exam.attempt.timed_out" : "exam.attempt.submitted",
     occurredAt: input.submittedAt.getTime(),
     actorId: input.actorDiscordId ?? input.learnerDiscordId,
     targetType: "attempt",
