@@ -52,7 +52,7 @@ export default function CourseReadingView({course, subsection, basePath, trackVi
   const Container = preview ? "section" : "main";
   const previousAvailable = previous && (preview || canOpenSubsection(previous, sections, groups, mode, completed));
   const nextAvailable = next && (preview || completed.has(selected.id) || canOpenSubsection(next, sections, groups, mode, completed));
-  return <Container className={styles.readerShell} data-course-page data-dashboard-surface>
+  return <Container className={styles.readerShell} data-course-page data-course-reader data-dashboard-surface>
     {recordsProgress ? <><DashboardExamSessionBootstrap/><CourseViewTracker courseId={course.id}/></> : null}
     <div className={styles.readerWorkspace}>
       <CourseOutline courseId={course.id} title={course.title} preview={preview} groups={groups} sections={sections} currentId={selected.id} completedIds={course.completedSectionIds} accessibleIds={accessible.map(section => section.id)} basePath={basePath} onSelect={onSelect} onEdit={onEdit}/>
