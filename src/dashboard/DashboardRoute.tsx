@@ -69,7 +69,7 @@ export default function DashboardRoute({frontendVersion}: {frontendVersion: stri
         case "application-questions": content = <AdminApplicationQuestions {...common} token={state.token}/>; break;
         case "mentor-applications": content = <AdminMentorApplications {...common} token={state.token}/>; break;
         case "audit-logs": content = <AdminAuditLogs {...common} users={state.users} token={state.token}/>; break;
-        case "accounts": content = <AdminAccounts csrfToken={state.token} adminUser={state.adminUser} loaded={state.loaded} onSessionChanged={state.auth.refresh}/>; break;
+        case "accounts": content = <AdminAccounts csrfToken={state.token} adminUser={state.adminUser} loaded={state.loaded} onSessionChanged={state.auth.refresh} users={state.users} mentees={state.mentees} userNotes={state.userNotes} onUserNoteChanged={state.onUserNoteChanged}/>; break;
         case "roles": content = <AdminRoles/>; break;
         case "alt-accounts": content = <AdminAltAccounts csrfToken={state.token} adminUser={state.adminUser} loaded={state.loaded}/>; break;
         case "pilot-guide": content = <AdminPilotGuide loaded={!state.auth.loading} loggedIn={state.token != null} adminUser={state.adminUser} token={state.token}/>; break;

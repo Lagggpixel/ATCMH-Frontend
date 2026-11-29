@@ -9,11 +9,12 @@ export interface MutationDraft {
     subject: string;
     displayName: string;
     suspensionUntil: string;
+    suspensionMessage: string;
     discordSubject: string;
     ifcSubject: string;
 }
 
-export const createMutationDraft = (accountId = ""): MutationDraft => ({operation: "LINK", sourceAccountId: accountId, targetAccountId: "", provider: "DISCORD", subject: "", displayName: "", suspensionUntil: "", discordSubject: "", ifcSubject: ""});
+export const createMutationDraft = (accountId = ""): MutationDraft => ({operation: "LINK", sourceAccountId: accountId, targetAccountId: "", provider: "DISCORD", subject: "", displayName: "", suspensionUntil: "", suspensionMessage: "", discordSubject: "", ifcSubject: ""});
 
 export interface MutationUiState {draft: MutationDraft; preview: AdminMutationPreview | null; reason: string}
 export type MutationUiAction = {type: "EDIT_DRAFT"; patch: Partial<MutationDraft>} | {type: "SELECT_ACCOUNT"; accountId: string} |
@@ -56,6 +57,9 @@ export const buildMutationRequest = (draft: MutationDraft): AdminMutationRequest
     if (draft.operation === "SUSPEND" && draft.suspensionUntil) {
         parameters.until = new Date(draft.suspensionUntil).toISOString();
     }
+    if (draft.operation === "SUSPEND" && draft.suspensionMessage.trim()) {
+        parameters.suspensionReason = draft.suspensionMessage.trim();
+    }
     if (draft.operation === "MERGE") {
         parameters.discordSubject = draft.discordSubject || "NONE";
         parameters.ifcSubject = draft.ifcSubject || "NONE";
@@ -67,3 +71,38 @@ export const buildMutationRequest = (draft: MutationDraft): AdminMutationRequest
         parameters,
     };
 };
+
+const operationTitles: Record<AdminOperation, string> = {
+    LINK: "Link an identity", REASSIGN: "Move an identity here", UNLINK: "Unlink an identity", MERGE: "Merge into another account",
+    SUSPEND: "Suspend account", RESTORE: "Restore account", DELETE: "Delete account", LOGOUT_ALL: "Sign out everywhere",
+    SWAP_MERGE_IDENTITY: "Switch merged identity", IMPERSONATE_DASHBOARD: "View the site as this account", IMPERSONATE_EXAMS: "View exams as this account",
+};
+export const operationTitle = (operation: AdminOperation) => operationTitles[operation] ?? operation.replace(/_/g, " ").toLowerCase();
+
+const providerName = (provider: string | undefined) => String(provider ?? "").toUpperCase() === "IFC" ? "IFC" : "Discord";
+
+/** Plain-English lines for a confirmation preview, so staff never read raw JSON. */
+export function describeMutationPreview(preview: AdminMutationPreview): string[] {
+    const p = preview.parameters ?? {};
+    const lines: string[] = [];
+    switch (preview.operation) {
+        case "LINK": lines.push(`Link ${providerName(p.provider)} ${p.displayName ? `${p.displayName} (${p.subject})` : p.subject} to account ${preview.sourceAccountId}.`); break;
+        case "UNLINK": lines.push(`Unlink ${providerName(p.provider)} ${p.subject} from account ${preview.sourceAccountId}. It stays in history as archived.`); break;
+        case "REASSIGN": lines.push(`Move ${providerName(p.provider)} ${p.subject} from account ${preview.targetAccountId} to account ${preview.sourceAccountId}.`); break;
+        case "MERGE":
+            lines.push(`Merge account ${preview.sourceAccountId} into account ${preview.targetAccountId}. Account ${preview.sourceAccountId} stops working.`);
+            lines.push(`Keep Discord: ${p.discordSubject === "NONE" ? "none" : p.discordSubject}. Keep IFC: ${p.ifcSubject === "NONE" ? "none" : p.ifcSubject}.`);
+            break;
+        case "SWAP_MERGE_IDENTITY": lines.push(`Make archived ${providerName(p.provider)} ${p.subject} the active identity on account ${preview.targetAccountId}. The current one is archived.`); break;
+        case "SUSPEND":
+            lines.push(p.until ? `Suspend until ${new Date(p.until).toLocaleString()}.` : "Suspend until someone restores the account.");
+            lines.push("Every session is signed out now.");
+            if (p.suspensionReason) lines.push(`Message saved with the suspension: “${p.suspensionReason}”`);
+            break;
+        case "RESTORE": lines.push("Restore the account so they can sign in again. Archived identities that were active before are restored."); break;
+        case "DELETE": lines.push("Soft delete the account and sign out every session. It can be restored later."); break;
+        case "LOGOUT_ALL": lines.push("Sign out every session on every device. They can sign in again straight away."); break;
+        case "IMPERSONATE_DASHBOARD": case "IMPERSONATE_EXAMS": lines.push("Start a 15 minute session as this account. You’ll be signed in as them until you exit."); break;
+    }
+    return lines;
+}

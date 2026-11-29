@@ -1,3 +1,4 @@
+import type {AccountGroundSchool, GroundSchoolAction} from "../types/AccountGroundSchool.ts";
 import type {MockQuestionTemplate, MockQuestionTemplatePayload} from "../types/MockQuestionTemplate.ts";
 import type {MockQuestionWorkflow, MockQuestionDraft, MockQuestionSlot} from "../types/MockQuestionTemplate.ts";
 import type {AtcmhUser} from "../types/AtcmhUser.ts";
@@ -334,6 +335,21 @@ export class ApiUtils {
         const response = await ApiUtils.fetchWithAuth(`${dashboardApiUrl}/admin/accounts/${encodeURIComponent(accountId)}/audit-logs${query}`, csrfToken);
         await ApiUtils.ensureOk(response);
         return await ApiUtils.parseJson<AccountAuditLogPage>(response) as AccountAuditLogPage;
+    }
+
+    static async getAccountGroundSchool(csrfToken: string, accountId: string): Promise<AccountGroundSchool> {
+        const response = await ApiUtils.fetchWithAuth(`${dashboardApiUrl}/admin/accounts/${encodeURIComponent(accountId)}/ground-school`, csrfToken);
+        await ApiUtils.ensureMentorResponse(response);
+        return await ApiUtils.parseJson<AccountGroundSchool>(response) as AccountGroundSchool;
+    }
+
+    static async runAccountGroundSchoolAction(csrfToken: string, accountId: string, action: GroundSchoolAction, reason: string): Promise<Record<string, unknown>> {
+        const {kind, ...body} = action;
+        const response = await ApiUtils.fetchWithAuth(`${dashboardApiUrl}/admin/accounts/${encodeURIComponent(accountId)}/ground-school/${kind}`, csrfToken, {
+            method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({...body, reason}),
+        });
+        await ApiUtils.ensureMentorResponse(response);
+        return await ApiUtils.parseJson<Record<string, unknown>>(response) ?? {};
     }
 
     static async previewAccountMutation(csrfToken: string, mutation: AdminMutationRequest): Promise<AdminMutationPreview> {
