@@ -29,7 +29,7 @@ export default function GroundSchoolChatWidget() {
     const [lightbox, setLightbox] = useState<LightboxImage | null>(null);
     const [viewportHeight, setViewportHeight] = useState<number | null>(null);
     const [launcher, setLauncher] = useState<HTMLButtonElement | null>(null);
-    const launcherLift = useLauncherLift(launcher);
+    useLauncherLift(launcher);
 
     const chat = useGroundSchoolChat(Boolean(session), csrfToken, open);
     const {setError} = chat;
@@ -87,7 +87,6 @@ export default function GroundSchoolChatWidget() {
                 ref={setLauncher}
                 type="button"
                 className={styles.launcher}
-                style={launcherLift ? {"--launcher-lift": `${launcherLift}px`} as CSSProperties : undefined}
                 onClick={() => {
                     setOpen(true);
                     void chat.syncChat();

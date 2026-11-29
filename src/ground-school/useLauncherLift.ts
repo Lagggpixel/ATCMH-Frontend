@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect, useRef, useState} from "react";
+import {useEffect} from "react";
 
 // Controls the floating launcher must never sit on top of.
 const CLICKABLE = "a[href], button, input, select, textarea, summary, [role='button'], [role='link']";
@@ -11,16 +11,10 @@ const EDGE = 8;
  * How many pixels to lift the floating Support launcher so it never covers a clickable control
  * underneath it, such as a lesson's Previous / Next buttons. Re-measured on scroll, resize and page changes.
  */
-export function useLauncherLift(launcher: HTMLElement | null): number {
-    const [lift, setLift] = useState(0);
-    const liftRef = useRef(0);
-
+export function useLauncherLift(launcher: HTMLElement | null): void {
     useEffect(() => {
-        if (!launcher) {
-            liftRef.current = 0;
-            setLift(0);
-            return;
-        }
+        if (!launcher) return;
+        let lift = 0;
         let frame = 0;
 
         const blockersAt = (left: number, right: number, top: number, bottom: number): DOMRect[] => {
@@ -41,7 +35,7 @@ export function useLauncherLift(launcher: HTMLElement | null): number {
             frame = 0;
             const rect = launcher.getBoundingClientRect();
             // The lift is applied as a transform, so add it back to get the resting position.
-            const restingBottom = rect.bottom + liftRef.current;
+            const restingBottom = rect.bottom + lift;
             let next = 0;
             for (let attempt = 0; attempt < 4; attempt++) {
                 const bottom = restingBottom - next;
@@ -54,9 +48,9 @@ export function useLauncherLift(launcher: HTMLElement | null): number {
                 next = Math.max(next, restingBottom - (highest - GAP));
             }
             next = Math.max(0, Math.round(next));
-            if (next !== liftRef.current) {
-                liftRef.current = next;
-                setLift(next);
+            if (next !== lift) {
+                lift = next;
+                launcher.style.setProperty("--launcher-lift", `${lift}px`);
             }
         };
         const schedule = () => {
@@ -73,8 +67,7 @@ export function useLauncherLift(launcher: HTMLElement | null): number {
             window.removeEventListener("scroll", schedule, {capture: true});
             window.removeEventListener("resize", schedule);
             mutations.disconnect();
+            launcher.style.removeProperty("--launcher-lift");
         };
     }, [launcher]);
-
-    return lift;
 }
