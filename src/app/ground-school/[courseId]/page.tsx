@@ -13,6 +13,8 @@ import CoursePrerequisiteStatus from "@/src/app/exams/(learner)/courses/CoursePr
 import styles from "@/src/app/exams/(learner)/courses/CourseReader.module.css";
 import GroundSchoolGate from "@/src/ground-school/GroundSchoolGate";
 import GroundSchoolQuiz from "@/src/ground-school/GroundSchoolQuiz";
+import GroundSchoolCompletion from "@/src/ground-school/GroundSchoolCompletion";
+import {finishedGroundSchool} from "@/src/lib/ground-school-assessments";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {title: "Ground School"};
@@ -73,7 +75,9 @@ export default async function GroundSchoolCoursePage({params, searchParams}: {
     }
 
     if (!course) notFound();
-    return <CourseReadingView course={course} subsection={subsection} quiz={typeof quiz === "string" ? {
+    return <CourseReadingView course={course} subsection={subsection}
+        nextStep={finishedGroundSchool(course) ? <GroundSchoolCompletion/> : undefined}
+        quiz={typeof quiz === "string" ? {
         id: quiz,
         render: sectionId => <GroundSchoolQuiz courseId={course.id} sectionId={sectionId} quizId={quiz}
             discordId={session.discordId} attempt={typeof attempt === "string" ? attempt : undefined}/>,

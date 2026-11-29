@@ -14,7 +14,7 @@ import {CourseReaderCompleteNext, CourseReaderLink} from "./CourseReaderNavigati
 import CourseViewTracker from "./CourseViewTracker";
 import styles from "./CourseReader.module.css";
 
-export default function CourseReadingView({course, subsection, basePath, trackView = true, mode: viewMode = "learner", onSelect, onEdit, quiz}: {course: LearnerCourse; subsection?: string; basePath?: string; trackView?: boolean; mode?: "learner" | "admin"; onSelect?: (id: string) => void; onEdit?: () => void; quiz?: {id: string; render: (sectionId: string) => ReactNode}}) {
+export default function CourseReadingView({course, subsection, basePath, trackView = true, mode: viewMode = "learner", onSelect, onEdit, quiz, nextStep}: {course: LearnerCourse; subsection?: string; basePath?: string; trackView?: boolean; mode?: "learner" | "admin"; onSelect?: (id: string) => void; onEdit?: () => void; quiz?: {id: string; render: (sectionId: string) => ReactNode}; nextStep?: ReactNode}) {
   const preview = viewMode === "admin";
   const recordsProgress = trackView && !preview;
   const sections = [...course.sections].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -61,7 +61,8 @@ export default function CourseReadingView({course, subsection, basePath, trackVi
     {recordsProgress ? <><DashboardExamSessionBootstrap/><CourseViewTracker courseId={course.id}/></> : null}
     <div className={styles.readerWorkspace}>
       <CourseOutline courseId={course.id} title={course.title} preview={preview} groups={groups} sections={sections} currentId={selected.id} completedIds={course.completedSectionIds} accessibleIds={accessible.map(section => section.id)} basePath={basePath} onSelect={onSelect} onEdit={onEdit}/>
-      <div className={styles.readerMain}>
+      <div className={styles.readerMain} data-course-reader-content>
+        {nextStep}
         <article key={selected.id} className={`${styles.section} ${!unlocked ? styles.locked : ""}`} aria-labelledby={`section-${selected.id}`} data-course-section-id={selected.id}>
           <header className={styles.sectionHeader}>
             <div><span className={styles.sectionNumber}>{group?.title}</span><h2 id={`section-${selected.id}`}>{selected.title}</h2></div>

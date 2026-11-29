@@ -29,7 +29,7 @@ test("status filters accept only known states and count every record once", () =
     assert.equal(normalizeMenteeStatusFilter("nonsense"), undefined);
     assert.equal(normalizeMenteeStatusFilter(null), undefined);
     const counts = countMenteesByStatus([mentee(1, {}), mentee(2, {state: "passed"}), mentee(3, {state: "passed"})]);
-    assert.deepEqual(counts, {all: 3, waitlisted: 1, picked_up: 0, passed: 2, terminated: 0});
+    assert.deepEqual(counts, {all: 3, awaiting_written: 0, waitlisted: 1, picked_up: 0, passed: 2, terminated: 0});
 });
 
 test("next and last sessions ignore cancelled bookings and held counts skip sessions that did not run", () => {
@@ -59,6 +59,9 @@ test("the waitlist sorts longest-waiting first by default and missing values alw
     assert.deepEqual(sortMentees(records, defaultMenteeSort("waitlisted"), context).map(m => m.id), [41, 6, 3]);
     assert.equal(defaultMenteeSort("all"), undefined);
     assert.equal(sortMentees(records, undefined, context), records);
+    const promoted = mentee(41, {practicalWaitlistTime: now});
+    assert.deepEqual(sortMentees([promoted, mentee(3, {})], defaultMenteeSort("waitlisted"), context)
+        .map(m => m.id), [3, 41]);
 
     const booked = [mentee(1, {}), mentee(2, {sessions: [session(9, now + 5 * DAY)]}), mentee(3, {sessions: [session(8, now + DAY)]})];
     assert.deepEqual(sortMentees(booked, {key: "next", direction: "asc"}, context).map(m => m.id), [3, 2, 1]);

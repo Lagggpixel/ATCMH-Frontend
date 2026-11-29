@@ -1,6 +1,6 @@
 import type {Session} from "./Session.ts";
 
-export type MenteeState = "waitlisted" | "picked_up" | "passed" | "terminated";
+export type MenteeState = "awaiting_written" | "waitlisted" | "picked_up" | "passed" | "terminated";
 export type ApiTimestamp = string | number;
 
 export interface AdminMentee {
@@ -13,6 +13,7 @@ export interface AdminMentee {
     availability?: string | null;
     practicalMentor?: string;
     waitlistTime: ApiTimestamp;
+    practicalWaitlistTime?: ApiTimestamp | null;
     pickupTime?: ApiTimestamp;
     passedTime?: ApiTimestamp;
     terminatedTime?: ApiTimestamp;

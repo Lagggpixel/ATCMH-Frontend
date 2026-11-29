@@ -21,7 +21,7 @@ type Service = {
 
 const services: Service[] = [
 	{
-		title: 'Full Mentorship',
+		title: 'Mentorship',
 		description:
 			'A structured program that combines theoretical knowledge with the practical controlling skills needed to successfully complete the written and practical exams. This pathway is designed to develop highly capable, quality controllers.',
 		tag: 'Most Popular',

@@ -1,0 +1,37 @@
+.completion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--dashboard-border, #cbdaf0);
+  border-radius: 0.875rem;
+  background: var(--dashboard-surface, #eff5ff);
+  color: var(--dashboard-ink, #102440);
+}
+
+.completion h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.completion p {
+  margin: 0.35rem 0 0;
+}
+
+.action {
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.5rem;
+  background: #0861d6;
+  color: #fff;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.action:hover {
+  background: #084eaa;
+}

@@ -4,7 +4,7 @@ import {normalizeRegionAnswer, normalizeTimezoneAnswer} from "./location-input";
 import {registeredRecruiter} from "./recruiter-selection";
 
 export const applicationTypes: Array<{value: ApplicationType; label: string; description: string}> = [
-    {value: "mentor", label: "Full mentorship", description: "Structured written and practical preparation with a dedicated mentor."},
+    {value: "mentor", label: "Mentorship", description: "Structured written and practical preparation with a dedicated mentor."},
     {value: "written", label: "Written exam help", description: "Focused guidance on IFATC written-exam knowledge and questions."},
     {value: "mock", label: "Mock practical", description: "A simulated practical for returning or test-ready applicants."},
 ];

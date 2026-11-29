@@ -2,6 +2,7 @@ import type {Metadata, Viewport} from "next";
 import type {GroundSchoolStatus, LearnerCourseSummary} from "@/src/dashboard/types/Course";
 import {listGroundSchoolCatalogue} from "@/src/lib/course-api-client";
 import CourseCatalogue from "@/src/learning/CourseCatalogue";
+import GroundSchoolCompletion from "@/src/ground-school/GroundSchoolCompletion";
 import DashboardExamSessionBootstrap from "@/src/app/exams/(learner)/DashboardExamSessionBootstrap";
 
 export const dynamic = "force-dynamic";
@@ -27,15 +28,18 @@ export default async function GroundSchoolPage() {
     let courses: LearnerCourseSummary[] = [];
     let groundSchool: GroundSchoolStatus | undefined;
     let unavailable = false;
+    let mentorshipReady = false;
     try {
         const result = await listGroundSchoolCatalogue();
         courses = result.courses;
         groundSchool = result.groundSchool;
+        mentorshipReady = result.mentorshipReady;
     } catch {
         unavailable = true;
     }
     return <>
         <DashboardExamSessionBootstrap/>
-        <CourseCatalogue courses={courses} groundSchool={groundSchool} unavailable={unavailable}/>
+        <CourseCatalogue courses={courses} groundSchool={groundSchool} unavailable={unavailable}
+            nextStep={mentorshipReady ? <GroundSchoolCompletion/> : undefined}/>
     </>;
 }

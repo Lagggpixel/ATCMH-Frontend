@@ -151,7 +151,8 @@
     font-weight: 700;
     white-space: nowrap;
 }
-.waitlistedBadge { background: var(--mentees-warning-bg); color: var(--mentees-warning-text); }
+.waitlistedBadge,
+.awaiting_writtenBadge { background: var(--mentees-warning-bg); color: var(--mentees-warning-text); }
 .picked_upBadge { background: var(--mentees-info-bg); color: var(--mentees-info-text); }
 .passedBadge { background: var(--mentees-success-bg); color: var(--mentees-success-text); }
 .terminatedBadge { background: var(--mentees-danger-bg); color: var(--mentees-danger-text); }

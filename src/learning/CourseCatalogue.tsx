@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import {useRouter} from "next/navigation";
-import {useState} from "react";
+import {type ReactNode, useState} from "react";
 import {ArrowRightIcon} from "@phosphor-icons/react/ArrowRight";
 import type {GroundSchoolStatus, LearnerCourseSummary} from "@/src/dashboard/types/Course";
 import GroundSchoolGate, {type GroundSchoolGateMode} from "@/src/ground-school/GroundSchoolGate";
@@ -36,10 +36,12 @@ export default function CourseCatalogue({
     courses,
     groundSchool,
     unavailable = false,
+    nextStep,
 }: {
     courses: readonly LearnerCourseSummary[];
     groundSchool?: GroundSchoolStatus;
     unavailable?: boolean;
+    nextStep?: ReactNode;
 }) {
     const router = useRouter();
     const {session} = usePortalAuth();
@@ -122,6 +124,7 @@ export default function CourseCatalogue({
             <h1 id="course-catalogue-title">Ground School</h1>
             <p>Build your knowledge and confidence with ATCMH Ground School. Enroll in an interactive course to learn air traffic control fundamentals and connect directly with Mentors and Moderators in your private Discord support thread.</p>
         </header>
+        {nextStep}
         {enrollError ? <p className={styles.errorBanner} role="alert">{enrollError}</p> : null}
         {unavailable ? <div className={styles.empty} role="status"><h2>Ground School is temporarily unavailable</h2><p>Please try again in a moment.</p><Link href="/ground-school">Try again<ArrowRightIcon size={18}/></Link></div>
             : courses.length === 0 ? <div className={styles.empty}><h2>No Ground School courses available yet</h2><p>Published Ground School courses will appear here when they are ready.</p></div>

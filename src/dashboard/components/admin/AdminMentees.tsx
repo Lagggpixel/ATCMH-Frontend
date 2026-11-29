@@ -98,7 +98,8 @@ interface AdminMenteesProps {
 }
 
 const stateLabels: Record<AdminMentee["state"], string> = {
-    waitlisted: "Waitlisted",
+    awaiting_written: "Written waitlist",
+    waitlisted: "Practical waitlist",
     picked_up: "Picked up",
     passed: "Passed",
     terminated: "Terminated",
@@ -1091,9 +1092,9 @@ const MenteeTable = memo(function MenteeTable({mentees, now, sort, statusFilter,
                 const lastSession = getLastSession(mentee, now);
                 const lastSessionTime = toTimestamp(lastSession?.time);
                 const hasMentor = getAssignedMentorId(mentee) != null;
-                const waitlistTime = mentee.state === "waitlisted" ? toTimestamp(mentee.waitlistTime) : undefined;
+                const waitlistTime = mentee.state === "waitlisted" ? toTimestamp(mentee.practicalWaitlistTime ?? mentee.waitlistTime) : undefined;
                 const waitDays = waitlistTime == null ? undefined : daysBetween(waitlistTime, now);
-                const active = mentee.state === "waitlisted" || mentee.state === "picked_up";
+                const active = mentee.state === "awaiting_written" || mentee.state === "waitlisted" || mentee.state === "picked_up";
                 const nothingBooked = mentee.state === "picked_up" && !nextSession;
                 return (
                     <tr key={mentee.id} className={styles.menteeRow} onClick={event => openRowUnlessControl(event, () => onOpen(mentee.id))}>
@@ -1887,18 +1888,19 @@ const describeTimelineStep = (step: MenteeTimelineStep) => {
 
 // One headline duration per state, plus held sessions and how long the mentee waited for a mentor.
 const getMentorshipStats = (mentee: AdminMentee, now: number) => {
-    const waitlisted = toTimestamp(mentee.waitlistTime);
+    const waitlisted = toTimestamp(mentee.practicalWaitlistTime ?? mentee.waitlistTime);
+    const waiting = mentee.state === "waitlisted" || mentee.state === "awaiting_written";
     const pickedUp = toTimestamp(mentee.pickupTime);
     const ended = toTimestamp(mentee.state === "passed" ? mentee.passedTime : mentee.terminatedTime);
     const span = (from?: number, to?: number) => from == null || to == null ? "Not recorded" : formatDayCount(daysBetween(from, to));
-    const headline = mentee.state === "waitlisted"
+    const headline = waiting
         ? {label: "Waiting", value: span(waitlisted, now)}
         : mentee.state === "picked_up"
             ? {label: "Mentored for", value: span(pickedUp, now)}
             : mentee.state === "terminated" && pickedUp == null
                 ? {label: "On waitlist for", value: span(waitlisted, ended)}
                 : {label: "Mentored for", value: span(pickedUp, ended)};
-    const waited = mentee.state === "waitlisted"
+    const waited = waiting
         ? {label: "Joined waitlist", value: waitlisted == null ? "Not recorded" : formatShortUtcDate(waitlisted)}
         : pickedUp == null
             ? {label: "Waited", value: mentee.state === "terminated" ? "Never picked up" : "Not recorded"}

@@ -59,7 +59,7 @@ export function getMenteeTimeline(mentee: AdminMentee): MenteeTimelineStep[] {
     const terminated = mentee.state === "terminated";
     const pickedUp = mentee.pickupTime != null || mentee.state === "picked_up" || mentee.state === "passed";
     return [
-        {key: "waitlisted", label: "Waitlisted", time: mentee.waitlistTime, state: mentee.state === "waitlisted" ? "current" : "complete"},
+        {key: "waitlisted", label: "Waitlisted", time: mentee.waitlistTime, state: mentee.state === "waitlisted" || mentee.state === "awaiting_written" ? "current" : "complete"},
         {
             key: "picked_up",
             label: "Picked up",

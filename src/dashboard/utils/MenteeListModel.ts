@@ -11,13 +11,14 @@ export interface MenteeSort {
 
 export const MENTEE_STATUS_FILTERS: {value: MenteeStatusFilter; label: string}[] = [
     {value: "all", label: "All"},
-    {value: "waitlisted", label: "Waitlist"},
+    {value: "waitlisted", label: "Practical waitlist"},
+    {value: "awaiting_written", label: "Written waitlist"},
     {value: "picked_up", label: "Picked up"},
     {value: "passed", label: "Passed"},
     {value: "terminated", label: "Terminated"},
 ];
 
-const STATE_ORDER: Record<MenteeState, number> = {waitlisted: 0, picked_up: 1, passed: 2, terminated: 3};
+const STATE_ORDER: Record<MenteeState, number> = {awaiting_written: 0, waitlisted: 1, picked_up: 2, passed: 3, terminated: 4};
 const DAY_MS = 86_400_000;
 const shortUtcDate = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
 
@@ -34,14 +35,15 @@ export const toTimestamp = (value?: ApiTimestamp | null): number | undefined => 
 export const formatShortUtcDate = (time: number) => shortUtcDate.format(new Date(time));
 
 export const countMenteesByStatus = (mentees: AdminMentee[]): Record<MenteeStatusFilter, number> => {
-    const counts: Record<MenteeStatusFilter, number> = {all: mentees.length, waitlisted: 0, picked_up: 0, passed: 0, terminated: 0};
+    const counts: Record<MenteeStatusFilter, number> = {all: mentees.length, awaiting_written: 0, waitlisted: 0, picked_up: 0, passed: 0, terminated: 0};
     for (const mentee of mentees) counts[mentee.state] += 1;
     return counts;
 };
 
 export const getStatusSinceTime = (mentee: AdminMentee) => {
     switch (mentee.state) {
-        case "waitlisted": return toTimestamp(mentee.waitlistTime);
+        case "awaiting_written": return toTimestamp(mentee.waitlistTime);
+        case "waitlisted": return toTimestamp(mentee.practicalWaitlistTime ?? mentee.waitlistTime);
         case "picked_up": return toTimestamp(mentee.pickupTime);
         case "passed": return toTimestamp(mentee.passedTime);
         case "terminated": return toTimestamp(mentee.terminatedTime);
@@ -76,14 +78,14 @@ export const formatDaysAgo = (time: number, now: number) => {
 
 export const describeMenteeSince = (mentee: AdminMentee, now: number) => {
     const time = getStatusSinceTime(mentee);
-    if (mentee.state === "waitlisted") return time == null ? "Waiting" : `Waiting ${formatDayCount(daysBetween(time, now))}`;
+    if (mentee.state === "waitlisted" || mentee.state === "awaiting_written") return time == null ? "Waiting" : `Waiting ${formatDayCount(daysBetween(time, now))}`;
     if (time == null) return "Date not recorded";
     const label = mentee.state === "picked_up" ? "Since" : mentee.state === "passed" ? "Passed" : "Ended";
     return `${label} ${formatShortUtcDate(time)}`;
 };
 
 export const defaultMenteeSort = (status: MenteeStatusFilter): MenteeSort | undefined =>
-    status === "waitlisted" ? {key: "since", direction: "asc"} : undefined;
+    status === "waitlisted" || status === "awaiting_written" ? {key: "since", direction: "asc"} : undefined;
 
 interface SortContext {
     now: number;
@@ -110,7 +112,10 @@ export const sortMentees = (mentees: AdminMentee[], sort: MenteeSort | undefined
     return mentees
         .map((mentee, index) => ({mentee, index, value: sortValue(mentee, sort.key, context)}))
         .sort((a, b) => {
-            if (a.value === b.value) return a.index - b.index;
+            if (a.value === b.value) {
+                return sort.key === "since" && a.mentee.state === "waitlisted" && b.mentee.state === "waitlisted"
+                    ? (a.mentee.id - b.mentee.id) * factor : a.index - b.index;
+            }
             if (a.value == null) return 1;
             if (b.value == null) return -1;
             const compared = typeof a.value === "string" && typeof b.value === "string"

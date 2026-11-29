@@ -39,6 +39,7 @@ export interface WebsiteApplicationState {
     superAdminBypassActive: boolean;
     applicationId?: string | number | null;
     version?: number | null;
+    waitlistChannelId?: string | null;
     links?: {
         discordLinked: boolean;
         ifcLinked: boolean;

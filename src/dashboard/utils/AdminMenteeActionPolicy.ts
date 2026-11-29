@@ -7,7 +7,7 @@ interface MenteeActionPolicyInput {
 
 export const getMenteeActionPolicy = ({state, hasMentor}: MenteeActionPolicyInput) => ({
     canPickup: state === "waitlisted" && !hasMentor,
-    canTerminate: state === "waitlisted" || state === "picked_up",
+    canTerminate: state === "awaiting_written" || state === "waitlisted" || state === "picked_up",
     canPass: state === "picked_up" && hasMentor,
     canSchedule: state === "picked_up" && hasMentor,
 });

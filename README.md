@@ -53,7 +53,7 @@ or emulation selected automatically by Docker.
 
 ### Application region and timezone
 
-Full Mentorship, Mock Practical, and Written Exam Help forms use the same region
+Mentorship, Mock Practical, and Written Exam Help forms use the same region
 and timezone choices as the legacy Discord DM questionnaire. The website remains
 the recommended application route. Regions are Africa, Asia, Europe, Middle East,
 North America, South America, Oceania, and Other. The timezone dropdown includes

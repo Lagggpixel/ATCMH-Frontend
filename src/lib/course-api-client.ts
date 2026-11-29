@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 
 import { sessionCookie, loopbackSessionCookie, legacyDashboardSessionCookie, sessionTokenFromCookieStore } from "./central-auth";
 import type { CoursePrerequisiteSummary, GroundSchoolStatus, LearnerCourse, LearnerCourseSummary } from "@/src/dashboard/types/Course";
+import type {WebsiteApplicationState} from "@/src/dashboard/types/ApplicationQuestion";
 
 const dashboardApiUrl = () => (process.env.DASHBOARD_API_URL ?? "https://dashboard-api.atcmh.org").replace(/\/$/, "");
 
@@ -125,12 +126,17 @@ const DEFAULT_GROUND_SCHOOL_STATUS: GroundSchoolStatus = {
     thread: null,
 };
 
-export async function listGroundSchoolCatalogue(): Promise<{courses: LearnerCourseSummary[]; groundSchool: GroundSchoolStatus}> {
-    const body = await json<{courses: LearnerCourseSummary[]; groundSchool?: GroundSchoolStatus}>(await backendRequest("/courses"));
+export async function listGroundSchoolCatalogue(): Promise<{courses: LearnerCourseSummary[]; groundSchool: GroundSchoolStatus; mentorshipReady: boolean}> {
+    const body = await json<{courses: LearnerCourseSummary[]; groundSchool?: GroundSchoolStatus; mentorshipReady?: boolean}>(await backendRequest("/courses"));
     return {
         courses: body.courses ?? [],
         groundSchool: body.groundSchool ?? DEFAULT_GROUND_SCHOOL_STATUS,
+        mentorshipReady: body.mentorshipReady === true,
     };
+}
+
+export async function getMentorshipApplication(): Promise<WebsiteApplicationState> {
+    return json(await backendRequest("/applications/current?type=mentor"));
 }
 
 export async function listPublishedCourses(): Promise<LearnerCourseSummary[]> {

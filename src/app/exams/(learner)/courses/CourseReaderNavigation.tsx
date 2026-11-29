@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiUtils } from "@/src/dashboard/utils/ApiUtils";
+import {GROUND_SCHOOL_FINAL_COURSE_ID} from "@/src/lib/ground-school-assessments";
 import styles from "./CourseReader.module.css";
 
 /** Scrolls the reader back to the top, smoothly unless the learner prefers reduced motion. */
@@ -54,7 +55,13 @@ export function CourseReaderCompleteNext({ courseId, sectionId, nextHref, disabl
       if (nextHref) {
         scrollReaderToTop();
         router.push(nextHref, { scroll: false });
-      } else router.refresh();
+      } else {
+        router.refresh();
+        if (courseId === GROUND_SCHOOL_FINAL_COURSE_ID) {
+          document.querySelector("[data-course-reader-content]")?.scrollTo({top: 0});
+          scrollReaderToTop();
+        }
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
       setPending(false);
