@@ -80,7 +80,7 @@ export default function GroundSchoolAttempt({ quizId, quizTitle, questions, dead
           {unanswered.length ? <strong>{unanswered.length === 1 ? `Question ${unanswered[0]} has no answer. It counts as wrong.` : `${unanswered.length} questions have no answer (${unanswered.join(", ")}). They count as wrong.`}</strong> : null}
           {needed !== undefined ? <span>You need {needed} correct to pass.{nextWait ? ` Under that, this quiz locks for ${nextWait}.` : ""}</span> : null}
         </div> : null}
-      <footer className={styles.attemptFooter}>
+      <footer className={styles.attemptFooter} data-chat-avoid>
         <button className={styles.secondaryButton} type="button" disabled={pending} onClick={() => setReviewOpen(false)}>Back to question {currentIndex + 1}</button>
         <button className={styles.primaryButton} type="submit" disabled={pending || !csrfReady}>{pending ? "Sending…" : csrfReady ? "Submit answers" : "Getting ready…"}</button>
       </footer>
@@ -107,7 +107,7 @@ export default function GroundSchoolAttempt({ quizId, quizTitle, questions, dead
           </label>)}
         </div>
       </section> : null}
-      <footer className={styles.attemptFooter}>
+      <footer className={styles.attemptFooter} data-chat-avoid>
         <button className={styles.secondaryButton} type="button" disabled={pending || currentIndex === 0} onClick={() => openQuestion(currentIndex - 1)}>Previous</button>
         {!last ? <button className={styles.textButton} type="button" disabled={pending} onClick={() => setReviewOpen(true)}>Review all {total}</button> : null}
         <button className={styles.primaryButton} type="button" disabled={pending} onClick={() => last ? setReviewOpen(true) : openQuestion(currentIndex + 1)}>{last ? "Review answers" : "Next question"}</button>

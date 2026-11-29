@@ -57,6 +57,15 @@ function mediaSource(courseId: string, mediaId: string, mode: "learner" | "admin
     : "/api/dashboard/courses/media/" + encodeURIComponent(mediaId);
 }
 
+/** Short, factual card copy for quizzes without an authored description. */
+export function quizFallbackDescription(required: boolean, passPercent?: number, timeLimitSeconds?: number): string {
+  const minutes = timeLimitSeconds && timeLimitSeconds > 0 ? Math.max(1, Math.round(timeLimitSeconds / 60)) : 0;
+  const timing = minutes ? `${minutes} min time limit. ` : "";
+  if (passPercent !== undefined) return `${timing}Score ${passPercent}% or higher to pass${required ? " and finish this course" : ""}.`;
+  if (required) return `${timing}Complete this quiz to finish the course.`;
+  return `${timing}An optional check on what this course covered.`;
+}
+
 function renderQuiz(courseId: string, sectionId: string, block: {quizId: string; required: boolean; passPercent?: number; passPercentage?: number}, quizzes: Map<string, QuizSummary>, quizProgress: CourseQuizProgress[], key: string, mode: "learner" | "admin") {
   const quiz = quizzes.get(block.quizId);
   const progress = quizProgress.find(item => item.quizId === block.quizId);
@@ -64,8 +73,8 @@ function renderQuiz(courseId: string, sectionId: string, block: {quizId: string;
   const passPercent = block.passPercent ?? block.passPercentage;
   const passed = taken && (passPercent === undefined || (progress?.bestPercentage ?? 0) >= passPercent);
   return <aside className={styles.quizCard} key={key} aria-label={block.required ? "Required quiz" : "Course quiz"}>
-    <div><p className={styles.quizEyebrow}>{block.required ? passPercent === undefined ? "Required checkpoint" : `Required · pass ${passPercent}%` : "Knowledge check"}</p><h3>{quiz?.title ?? "Linked quiz unavailable"}</h3><p>{quiz?.description || "Take this quiz to check your understanding of the section."}</p>{taken ? <span className={passed ? styles.quizComplete : styles.quizIncomplete}>{passPercent === undefined ? "Attempt recorded" : passed ? `Passed · best score ${progress?.bestPercentage ?? 0}%` : `Best score ${progress?.bestPercentage ?? 0}% · need ${passPercent}%`}</span> : null}</div>
-    {quiz && mode === "admin" ? <button type="button" className={styles.quizAction} disabled title="Quiz attempts are not recorded in preview">Take quiz</button> : quiz ? <Link className={styles.quizAction} prefetch={false} href={`${courseQuizHref(courseId, sectionId, quiz.id)}#course-quiz`}>{passed ? "Review quiz" : taken ? "Retake quiz" : "Take quiz"}</Link> : null}
+    <div><p className={styles.quizEyebrow}>{block.required ? passPercent === undefined ? "Required checkpoint" : `Required · pass ${passPercent}%` : "Knowledge check"}</p><h3>{quiz?.title ?? "Linked quiz unavailable"}</h3><p>{quiz?.description?.trim() || quizFallbackDescription(block.required, passPercent, quiz?.timeLimitSeconds)}</p>{taken ? <span className={passed ? styles.quizComplete : styles.quizIncomplete}>{passPercent === undefined ? "Attempt recorded" : passed ? `Passed · best score ${progress?.bestPercentage ?? 0}%` : `Best score ${progress?.bestPercentage ?? 0}% · need ${passPercent}%`}</span> : null}</div>
+    {quiz && mode === "admin" ? <button type="button" className={styles.quizAction} disabled title="Quiz attempts are not recorded in preview">Take quiz</button> : quiz ? <Link className={styles.quizAction} prefetch={false} href={`${courseQuizHref(courseId, sectionId, quiz.id)}#course-quiz`}>{passed ? "Review quiz" : taken ? "Retake quiz" : "Take quiz"}<span className={styles.quizActionArrow} aria-hidden="true">→</span></Link> : null}
   </aside>;
 }
 

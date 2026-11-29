@@ -14,7 +14,7 @@ import {CourseReaderCompleteNext, CourseReaderLink} from "./CourseReaderNavigati
 import CourseViewTracker from "./CourseViewTracker";
 import styles from "./CourseReader.module.css";
 
-export default function CourseReadingView({course, subsection, basePath, trackView = true, mode: viewMode = "learner", onSelect, onEdit, quiz, nextStep}: {course: LearnerCourse; subsection?: string; basePath?: string; trackView?: boolean; mode?: "learner" | "admin"; onSelect?: (id: string) => void; onEdit?: () => void; quiz?: {id: string; render: (sectionId: string) => ReactNode}; nextStep?: ReactNode}) {
+export default function CourseReadingView({course, subsection, basePath, trackView = true, mode: viewMode = "learner", onSelect, onEdit, quiz, nextStep, finishHref}: {course: LearnerCourse; subsection?: string; basePath?: string; trackView?: boolean; mode?: "learner" | "admin"; onSelect?: (id: string) => void; onEdit?: () => void; quiz?: {id: string; render: (sectionId: string) => ReactNode}; nextStep?: ReactNode; finishHref?: string}) {
   const preview = viewMode === "admin";
   const recordsProgress = trackView && !preview;
   const sections = [...course.sections].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -81,8 +81,10 @@ export default function CourseReadingView({course, subsection, basePath, trackVi
                     ? <CourseReaderLink className={styles.nextLink} href={subsectionHref(course.id, next.id, basePath)} label={`Next: ${next.title}`}>Next<ArrowRightIcon size={18}/></CourseReaderLink>
                     : <button type="button" className={styles.nextLink} disabled aria-label={`Next: ${next.title}`}>Next<ArrowRightIcon size={18}/></button>
                 : needsCompletion
-                  ? <CourseReaderCompleteNext courseId={course.id} sectionId={selected.id} disabled={requiredMissing} label="Finish the course">Finish<ArrowRightIcon size={18}/></CourseReaderCompleteNext>
-                  : <span className={styles.nextLocked}>End of course</span>}
+                  ? <CourseReaderCompleteNext courseId={course.id} sectionId={selected.id} finishHref={finishHref} disabled={requiredMissing} label="Finish the course">Finish<ArrowRightIcon size={18}/></CourseReaderCompleteNext>
+                  : finishHref
+                    ? <Link className={styles.nextLink} href={finishHref} aria-label="Finish the course">Finish<ArrowRightIcon size={18}/></Link>
+                    : <span className={styles.nextLocked}>End of course</span>}
             </nav>
           </div> : <div className={styles.sectionBody}><p className={styles.lockedCopy}>This subsection is not yet available in the course’s {mode.replaceAll("_", " ")} path.</p><Link className={styles.returnLink} href={subsectionHref(course.id, resumeSubsection(sections, groups, mode, completed)?.id ?? sections[0].id, basePath)}>Go to your next available subsection</Link></div>}
         </article>

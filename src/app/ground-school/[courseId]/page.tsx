@@ -74,7 +74,7 @@ export default async function GroundSchoolCoursePage({params, searchParams}: {
     }
 
     if (!course) notFound();
-    return <CourseReadingView course={course} subsection={subsection}
+    return <CourseReadingView course={course} subsection={subsection} finishHref="/ground-school"
         nextStep={course.mentorshipReady ? <GroundSchoolCompletion/> : undefined}
         quiz={typeof quiz === "string" ? {
         id: quiz,
