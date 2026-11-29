@@ -1,22 +1,15 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Authenticated private chat attachment endpoints and Discord avatars cannot use next/image optimization. */
 
-import {useEffect, useMemo, useRef, type ReactNode} from "react";
+import {useEffect, useMemo, useRef} from "react";
 import {FileIcon} from "@phosphor-icons/react/File";
 import {
     buildChatListItems,
     formatSenderRoleBadge,
     type ChatMessage,
 } from "./ground-school-chat-client";
+import DiscordMarkdown from "./DiscordMarkdown";
 import styles from "./GroundSchoolChatWidget.module.css";
-
-const URL_PATTERN = /(https?:\/\/[^\s<]+)/g;
-
-function renderTextWithLinks(text: string): ReactNode {
-    return text.split(URL_PATTERN).map((part, index) => /^https?:\/\/[^\s<]+$/.test(part)
-        ? <a key={index} href={part} target="_blank" rel="noopener noreferrer" className={styles.messageLink}>{part}</a>
-        : part);
-}
 
 function formatMessageTime(iso: string): string {
     const parsed = new Date(iso);
@@ -86,7 +79,7 @@ export default function ChatMessageList({messages, hasMore, loadingOlder, onLoad
                     ) : null}
                     {item.messages.map(message => <div key={message.id} className={`${styles.bubble} ${message.deleted ? styles.bubbleDeleted : ""}`}>
                         {message.deleted ? <em>Message deleted</em> : <>
-                            {message.content ? <p className={styles.text}>{renderTextWithLinks(message.content)}</p> : null}
+                            {message.content ? <DiscordMarkdown className={styles.text} text={message.content}/> : null}
                             {message.attachments.length > 0 ? (
                                 <div className={styles.attachmentGrid}>
                                     {message.attachments.map(att => att.image ? (

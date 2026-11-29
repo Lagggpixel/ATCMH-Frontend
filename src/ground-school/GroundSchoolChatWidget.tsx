@@ -91,7 +91,7 @@ export default function GroundSchoolChatWidget() {
                     setOpen(true);
                     void chat.syncChat();
                 }}
-                aria-label={unreadCount > 0 ? `Open Ground School support chat (${unreadCount} unread)` : "Open Ground School support chat"}
+                aria-label={unreadCount > 0 ? `Open Ground School Support chat (${unreadCount} unread)` : "Open Ground School Support chat"}
             >
                 <ChatCircleDotsIcon size={22} weight="fill"/>
                 <span className={styles.launcherLabel}>Support</span>
@@ -102,7 +102,7 @@ export default function GroundSchoolChatWidget() {
                 <section
                     className={styles.panel}
                     role="dialog"
-                    aria-label="Ground School support chat"
+                    aria-label="Ground School Support chat"
                     style={viewportHeight ? {"--gs-chat-vh": `${viewportHeight}px`} as CSSProperties : undefined}
                     onDragOver={event => { if (!canDrop) return; event.preventDefault(); setDragging(true); }}
                     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
@@ -111,7 +111,7 @@ export default function GroundSchoolChatWidget() {
                     <span className={styles.grabHandle} aria-hidden="true"/>
                     <header className={styles.header}>
                         <div className={styles.headerText}>
-                            <h2>Ground School support</h2>
+                            <h2>Ground School Support</h2>
                             <a href={threadUrl ?? discordUrl} target="_blank" rel="noopener noreferrer" className={styles.threadLink}>
                                 <ArrowSquareOutIcon size={13} weight="bold"/>
                                 {threadUrl ? "Open your thread in Discord" : "Open the ATCMH Discord"}

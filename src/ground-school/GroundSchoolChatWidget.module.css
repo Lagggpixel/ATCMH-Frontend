@@ -19,9 +19,10 @@
     font-weight: 650;
     box-shadow: 0 8px 22px rgb(0 0 0 / 22%);
     cursor: pointer;
-    /* --launcher-lift moves it above page controls it would otherwise cover. */
+    /* --launcher-lift (set by useLauncherLift) moves it above page controls it would otherwise cover.
+       The transform is deliberately not transitioned: an animated lift lags behind fast scrolling. */
     transform: translateY(calc(var(--launcher-lift, 0px) * -1));
-    transition: transform .2s ease, background .15s ease;
+    transition: background .15s ease;
 }
 
 .launcher:hover {
@@ -317,6 +318,118 @@
     margin-top: 2px;
     opacity: .72;
     font-size: 11px;
+}
+
+/* Discord-style Markdown inside message bubbles (DiscordMarkdown.tsx). Colours derive from the
+   bubble's own text colour, so they read on the learner's blue bubbles and on staff bubbles,
+   in light and dark themes alike. */
+.markdown > * + * {
+    margin-top: 4px;
+}
+
+.mdParagraph,
+.mdHeading,
+.mdSubtext {
+    margin: 0;
+}
+
+.mdHeading {
+    font-weight: 750;
+    line-height: 1.3;
+}
+
+.mdHeading[data-level="1"] { font-size: 1.25em; }
+.mdHeading[data-level="2"] { font-size: 1.1em; }
+.mdHeading[data-level="3"] { font-size: 1em; }
+
+.mdSubtext {
+    font-size: 12px;
+    opacity: .74;
+}
+
+.mdQuote {
+    margin: 0;
+    padding: 0 0 0 10px;
+    border-left: 3px solid color-mix(in srgb, currentColor 38%, transparent);
+}
+
+.mdQuote > * + * {
+    margin-top: 4px;
+}
+
+.mdList {
+    margin: 0;
+    padding-left: 20px;
+    white-space: normal;
+}
+
+.mdList .mdList {
+    margin-top: 2px;
+}
+
+.mdList li + li {
+    margin-top: 2px;
+}
+
+.mdCode,
+.mdCodeBlock {
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 13%, transparent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+.mdCode {
+    padding: 1px 4px;
+    font-size: .86em;
+}
+
+.mdCodeBlock {
+    max-width: 100%;
+    margin: 0;
+    padding: 6px 8px;
+    overflow-x: auto;
+    border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    font-size: 12.5px;
+    line-height: 1.45;
+    white-space: pre;
+    overflow-wrap: normal;
+}
+
+.mdCodeBlock code {
+    font: inherit;
+}
+
+.mdMention {
+    padding: 0 2px;
+    border-radius: 3px;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+    font-weight: 600;
+}
+
+.mdSpoiler {
+    border-radius: 3px;
+    background: color-mix(in srgb, currentColor 55%, transparent);
+    color: transparent;
+    cursor: pointer;
+    transition: background .12s ease;
+}
+
+.mdSpoiler:not(.mdSpoilerRevealed) * {
+    border-color: transparent !important;
+    background: transparent !important;
+    color: transparent !important;
+    pointer-events: none;
+}
+
+.mdSpoiler:focus-visible {
+    outline: 2px solid var(--dashboard-focus, #3b82f6);
+    outline-offset: 1px;
+}
+
+.mdSpoilerRevealed {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    color: inherit;
+    cursor: auto;
 }
 
 .timestamp {
