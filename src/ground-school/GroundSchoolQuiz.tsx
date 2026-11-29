@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ClockIcon } from "@phosphor-icons/react/Clock";
-import { LockIcon } from "@phosphor-icons/react/Lock";
-import { SignOutIcon } from "@phosphor-icons/react/SignOut";
+import { ClockIcon } from "@phosphor-icons/react/dist/ssr/Clock";
+import { LockIcon } from "@phosphor-icons/react/dist/ssr/Lock";
+import { SignOutIcon } from "@phosphor-icons/react/dist/ssr/SignOut";
 import { toAttemptQuestions } from "@/src/app/exams/(attempt)/quizzes/[quizId]/attempt/attempt-form-model";
 import { StartQuizButton } from "@/src/app/exams/(learner)/quizzes/[quizId]/StartQuizButton";
 import { getAttemptReview } from "@/src/lib/attempt-result";
