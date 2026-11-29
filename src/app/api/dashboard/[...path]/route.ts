@@ -46,7 +46,7 @@ async function proxy(request: Request, context: {params: Promise<{path: string[]
   const incoming = new URL(request.url);
   const target = new URL(`/${path.map(encodeURIComponent).join("/")}${incoming.search}`, backendOrigin());
   const headers = new Headers();
-  for (const name of ["accept", "content-type", "if-match", "if-none-match", "range", "x-csrf-token"]) {
+  for (const name of ["accept", "content-type", "if-match", "if-none-match", "if-range", "range", "x-csrf-token"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
@@ -55,10 +55,17 @@ async function proxy(request: Request, context: {params: Promise<{path: string[]
   headers.set("origin", frontendOrigin());
   for (const [name, value] of Object.entries(websiteAccessReportedHeaders())) headers.set(name, value);
   const method = request.method.toUpperCase();
+  const body = method === "GET" || method === "HEAD" ? undefined : await request.arrayBuffer();
+  const courseMediaUpload = method === "POST" && path.length === 4
+    && path[0] === "admin" && path[1] === "courses" && path[3] === "media";
+  const declaredLength = request.headers.get("content-length");
+  if (courseMediaUpload && declaredLength !== null && Number(declaredLength) !== body?.byteLength) {
+    return Response.json({error: "The upload arrived incomplete. Please upload the original file again."}, {status: 400});
+  }
   const upstream = await fetch(target, {
     method,
     headers,
-    body: method === "GET" || method === "HEAD" ? undefined : await request.arrayBuffer(),
+    body,
     cache: "no-store",
     redirect: "manual",
   });
@@ -66,6 +73,12 @@ async function proxy(request: Request, context: {params: Promise<{path: string[]
   upstream.headers.forEach((value, name) => {
     if (!hopByHop.has(name.toLowerCase()) && name.toLowerCase() !== "set-cookie") responseHeaders.append(name, value);
   });
+  const courseMediaDownload = (path.length === 3 && path[0] === "courses" && path[1] === "media")
+    || (path.length === 5 && path[0] === "admin" && path[1] === "courses" && path[3] === "media");
+  const upstreamLength = upstream.headers.get("content-length");
+  if (courseMediaDownload && upstreamLength !== null && !upstream.headers.has("content-encoding")) {
+    responseHeaders.set("content-length", upstreamLength);
+  }
   const setCookies = (upstream.headers as Headers & {getSetCookie?: () => string[]}).getSetCookie?.()
     ?? (upstream.headers.get("set-cookie") ? [upstream.headers.get("set-cookie")!] : []);
   for (const value of setCookies) responseHeaders.append("set-cookie", value);
@@ -73,6 +86,7 @@ async function proxy(request: Request, context: {params: Promise<{path: string[]
 }
 
 export const GET = proxy;
+export const HEAD = proxy;
 export const POST = proxy;
 export const PUT = proxy;
 export const PATCH = proxy;

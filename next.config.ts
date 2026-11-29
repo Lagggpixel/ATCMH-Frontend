@@ -5,6 +5,10 @@ export default function nextConfig(phase: string): NextConfig {
   return {
     output: "standalone",
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? ".next-dev" : ".next",
+    experimental: {
+      // Keep the proxy buffer above the backend's 50 MiB course upload limit.
+      proxyClientMaxBodySize: "52mb",
+    },
     redirects: async () => [
       {source: "/simulator/assignments", destination: "/sweatbox/staff", permanent: false},
       {source: "/simulator/mentee/assignments", destination: "/sweatbox/staff", permanent: false},
