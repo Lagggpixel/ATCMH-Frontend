@@ -105,7 +105,7 @@
 .stripFacts > span { display: inline-flex; align-items: center; gap: 8px; }
 .stripActions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.tableScroll { overflow-x: auto; }
+.tableScroll { position: relative; overflow-x: auto; }
 .table { width: 100%; min-width: 860px; border-collapse: collapse; text-align: left; }
 .table th { padding: 11px 18px; border-bottom: 1px solid var(--ap-border); color: var(--ap-muted); font-size: .8rem; font-weight: 650; }
 .table td { padding: 13px 18px; border-bottom: 1px solid var(--ap-border); vertical-align: middle; }
