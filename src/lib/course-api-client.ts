@@ -143,7 +143,7 @@ export async function listPublishedCourses(): Promise<LearnerCourseSummary[]> {
     return (await listGroundSchoolCatalogue()).courses;
 }
 
-export async function getCourseForLearner(courseId: string): Promise<LearnerCourse | null> {
+export async function getCourseForLearner(courseId: string): Promise<(LearnerCourse & {mentorshipReady: boolean}) | null> {
     if (!isCourseId(courseId)) return null;
     const response = await backendRequest("/courses/" + encodeURIComponent(courseId));
     if (response.status === 404) return null;
@@ -154,7 +154,8 @@ export async function getCourseForLearner(courseId: string): Promise<LearnerCour
         const gated = groundSchoolGateErrorFromPayload(response.status, payload);
         if (gated) throw gated;
     }
-    return (await json<{course: LearnerCourse}>(response)).course;
+    const body = await json<{course: LearnerCourse; mentorshipReady?: boolean}>(response);
+    return body.course ? {...body.course, mentorshipReady: body.mentorshipReady === true} : null;
 }
 
 export async function isPublishedCourseQuiz(courseId: string, quizId: string): Promise<boolean> {
