@@ -62,6 +62,13 @@ export class ApplicationValidationError extends Error {
     }
 }
 
+/** A rejected application request that carries the server's machine-readable reason, such as GROUND_SCHOOL_REQUIRED. */
+export class ApplicationRequestError extends Error {
+    constructor(message: string, public readonly code?: string) {
+        super(message);
+    }
+}
+
 export interface EligibilityRequirement {
     id: string;
     label: string;
@@ -255,11 +262,13 @@ export class ApiUtils {
             body: JSON.stringify({applicationType, answers}),
         });
         if (!response.ok) {
-            const body = await response.json().catch(() => null) as {error?: string; errors?: Record<string, string>} | null;
+            const body = await response.json().catch(() => null) as {code?: string; error?: string; errors?: Record<string, string>} | null;
             if (response.status === 400 && body?.errors) {
                 throw new ApplicationValidationError(body.errors, body.errors.recruiterName || body.error || "Please check your answers.");
             }
-            throw new Error(body?.errors?.recruiterName || body?.error || "Your application could not be submitted. Please try again.");
+            throw new ApplicationRequestError(
+                body?.errors?.recruiterName || body?.error || "Your application could not be submitted. Please try again.",
+                body?.code);
         }
         return ApiUtils.applicationState(await ApiUtils.parseJson(response));
     }

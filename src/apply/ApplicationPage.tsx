@@ -4,9 +4,9 @@ import {applicationChannelHref} from "@/src/ground-school/mentorship-application
 
 import Link from "next/link";
 import {useSearchParams} from "next/navigation";
-import {useEffect, useMemo, useState, type ReactNode} from "react";
+import {useEffect, useMemo, useRef, useState, type ReactNode, type RefObject} from "react";
 import type {ApplicationQuestion, WebsiteApplicationState} from "@/src/dashboard/types/ApplicationQuestion";
-import {ApiUtils, ApplicationValidationError} from "@/src/dashboard/utils/ApiUtils";
+import {ApiUtils, ApplicationRequestError, ApplicationValidationError} from "@/src/dashboard/utils/ApiUtils";
 import {loginPath} from "@/src/dashboard/utils/AuthSessionUtils";
 import {discordUrl} from "@/src/marketing/SiteHeader";
 import {usePortalAuth} from "@/src/platform/auth/PortalAuthProvider";
@@ -23,6 +23,11 @@ import {RegionInput, TimezoneInput} from "./LocationInputs";
 import RecruiterPicker from "./RecruiterPicker";
 import {registeredRecruiter} from "./recruiter-selection";
 import styles from "./ApplicationPage.module.css";
+
+const eligibilityBlockCodes = {
+    mentor: "GROUND_SCHOOL_REQUIRED",
+    mock: "WRITTEN_PASS_REQUIRED",
+};
 
 const statusCopy: Partial<Record<WebsiteApplicationState["status"], {title: string; detail: string}>> = {
     DIFFERENT_APPLICATION_IN_PROGRESS: {title: "Another application is already in progress", detail: "You cannot start a second application until the current one is completed or reviewed. Continue in Discord, or contact a Moderator if the application shown here is no longer current."},
@@ -45,6 +50,8 @@ export default function ApplicationPage() {
     const [answers, setAnswers] = useState<Record<string, string>>({});
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [requestError, setRequestError] = useState<string>();
+    const [blockedApplicationType, setBlockedApplicationType] = useState<"mentor" | "mock">();
+    const eligibilityNoticeRef = useRef<HTMLElement>(null);
     const [busy, setBusy] = useState<"save" | "submit" | "restart">();
     const [confirmRestart, setConfirmRestart] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -82,6 +89,7 @@ export default function ApplicationPage() {
             .then(([nextQuestions, nextApplication]) => {
                 if (!current) return;
                 setRequestError(undefined);
+                setBlockedApplicationType(undefined);
                 if (nextQuestions) setQuestions(nextQuestions);
                 setApplication(nextApplication);
                 setAnswers(nextQuestions
@@ -123,6 +131,7 @@ export default function ApplicationPage() {
         setAnswers(current => questions ? pruneApplicationAnswers(questions, {...current, [key]: value}) : {...current, [key]: value});
         setErrors(current => ({...current, [key]: ""}));
         setSaved(false);
+        if (key === "passedWritten") setBlockedApplicationType(undefined);
     };
 
     const persist = async (submit: boolean) => {
@@ -138,6 +147,7 @@ export default function ApplicationPage() {
         if (selectedRecruiter) cleanAnswers.recruiterName = selectedRecruiter;
         setBusy(submit ? "submit" : "save");
         setRequestError(undefined);
+        if (submit) setBlockedApplicationType(undefined);
         setSaved(false);
         try {
             const next = submit
@@ -151,6 +161,18 @@ export default function ApplicationPage() {
                 setErrors(reason.errors);
                 if (reason.errors.recruiterName) retryRecruiters();
                 document.getElementById(`application-${Object.keys(reason.errors)[0]}`)?.focus();
+                return;
+            }
+            if ((applicationType === "mentor" || applicationType === "mock")
+                && reason instanceof ApplicationRequestError && reason.code === eligibilityBlockCodes[applicationType]) {
+                setBlockedApplicationType(applicationType);
+                window.requestAnimationFrame(() => {
+                    const notice = eligibilityNoticeRef.current;
+                    if (notice?.getAttribute("role") !== "alert") return;
+                    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                    notice.scrollIntoView({behavior: reducedMotion ? "instant" : "smooth", block: "center"});
+                    notice.focus({preventScroll: true});
+                });
                 return;
             }
             setRequestError(reason instanceof Error ? reason.message : String(reason));
@@ -219,8 +241,10 @@ export default function ApplicationPage() {
     return <main className={styles.page}>
         <section className={styles.applicationHeader}><div><p className={styles.eyebrow}>Website application · {selectedType.label}</p><h1>Tell us where you are in your IFATC journey</h1><p>The answers below come from the same question set used in Discord.</p></div><Link href="/apply">Change application</Link></section>
         {application.superAdminBypassActive === true ? <AdminBypassNotice/> : null}
-        {applicationType === "mentor" ? <p>Complete <Link href="/ground-school">Ground School</Link> before applying if you still need to pass the official IFATC written exam.</p> : null}
-        {applicationType === "mock" ? <p>A pass on the official IFATC written exam is required to apply for a Mock Practical.</p> : null}
+        {applicationType === "mentor" || applicationType === "mock"
+            ? <EligibilityNotice applicationType={applicationType}
+                blocked={blockedApplicationType === applicationType && answers.passedWritten !== "yes"}
+                noticeRef={eligibilityNoticeRef}/> : null}
         <div className={styles.progress} aria-label={`${visibleQuestions.length} application questions`}><span>{visibleQuestions.filter(question => answers[question.key]?.trim()).length} of {visibleQuestions.length} answered</span><span>{application.status === "DRAFT" ? "Draft saved" : "Not submitted"}</span></div>
         {requestError ? <p className={styles.error} role="alert">{requestError}</p> : null}
         <form className={styles.form} onSubmit={event => { event.preventDefault(); void persist(true); }}>
@@ -240,6 +264,39 @@ export default function ApplicationPage() {
         <section className={styles.discordAlternative}><div><h2>Prefer to apply in Discord?</h2><p>Discord remains available as a legacy alternative, but switching does not carry over any website answers.</p></div><button type="button" onClick={() => setConfirmRestart(true)}>Restart in Discord</button></section>
         {confirmRestart ? <RestartConfirmation busy={busy === "restart"} onCancel={() => setConfirmRestart(false)} onConfirm={() => void restartInDiscord()}/> : null}
     </main>;
+}
+
+function EligibilityNotice({applicationType, blocked, noticeRef}: {applicationType: "mentor" | "mock"; blocked: boolean; noticeRef: RefObject<HTMLElement | null>}) {
+    const mentor = applicationType === "mentor";
+    const eyebrow = blocked ? "Application not sent" : "Before you apply";
+    const title = mentor
+        ? blocked ? "You can’t apply for Mentorship yet" : "Complete Ground School or pass the IFATC Written before applying"
+        : blocked ? "You can’t apply for a Mock Practical yet" : "Pass the IFATC Written before applying";
+    return <section ref={noticeRef} tabIndex={-1} className={`${styles.eligibility} ${blocked ? styles.eligibilityBlocked : ""}`}
+        role={blocked ? "alert" : undefined} aria-labelledby="application-eligibility-title">
+        <span className={styles.eligibilityIcon} aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10.3 3.9 1.8 18.2A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>
+            </svg>
+        </span>
+        <div className={styles.eligibilityBody}>
+            <p className={styles.eligibilityEyebrow}>{eyebrow}</p>
+            <h2 id="application-eligibility-title">{title}</h2>
+            {mentor ? <>
+                <p>{blocked
+                    ? "Your answers say you haven’t passed the IFATC written exam, and your Ground School isn’t finished. To apply, you need one of these:"
+                    : "To apply for Mentorship you need one of these:"}</p>
+                <ul>
+                    <li><strong>Ground School completed</strong>, including both final mock quizzes</li>
+                    <li><strong>A pass on the official IFATC written exam</strong></li>
+                </ul>
+                {blocked ? <p>Your answers are still on this page. Save a draft, finish Ground School, then come back and submit.</p> : null}
+            </> : <p>{blocked
+                ? "Your answers say you haven’t passed the official IFATC written exam yet. A pass is required before you can apply for a Mock Practical."
+                : "A pass on the official IFATC written exam is required to apply for a Mock Practical."}</p>}
+        </div>
+        {mentor ? <Link className={styles.eligibilityAction} href="/ground-school">Go to Ground School <span aria-hidden="true">→</span></Link> : null}
+    </section>;
 }
 
 function AdminBypassNotice() {
