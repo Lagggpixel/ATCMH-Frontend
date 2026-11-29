@@ -29,13 +29,14 @@ export function sendAttemptKeepalive(
   csrfToken: string,
   request: FetchLike = globalThis.fetch,
   renderedAttemptId?: string,
+  embedded?: boolean,
 ): boolean {
   try {
     void request(`/exams/api/quizzes/${encodeURIComponent(quizId)}/attempt/submit`, {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "text/plain;charset=UTF-8", "X-CSRF-Token": csrfToken },
-      body: JSON.stringify({ answers, renderedAttemptId }),
+      body: JSON.stringify({ answers, renderedAttemptId, ...(embedded ? { embedded } : {}) }),
       keepalive: true,
     }).catch(() => {});
     return true;

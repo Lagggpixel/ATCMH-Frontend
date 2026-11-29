@@ -12,17 +12,22 @@ import CourseReadingView from "@/src/app/exams/(learner)/courses/CourseReadingVi
 import CoursePrerequisiteStatus from "@/src/app/exams/(learner)/courses/CoursePrerequisiteStatus";
 import styles from "@/src/app/exams/(learner)/courses/CourseReader.module.css";
 import GroundSchoolGate from "@/src/ground-school/GroundSchoolGate";
+import GroundSchoolQuiz from "@/src/ground-school/GroundSchoolQuiz";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {title: "Ground School"};
 
 export default async function GroundSchoolCoursePage({params, searchParams}: {
     params: Promise<{courseId: string}>;
-    searchParams: Promise<{subsection?: string}>;
+    searchParams: Promise<{subsection?: string; quiz?: string; attempt?: string}>;
 }) {
     const {courseId} = await params;
-    const {subsection} = await searchParams;
-    const returnTo = `/ground-school/${encodeURIComponent(courseId)}${subsection ? `?subsection=${encodeURIComponent(subsection)}` : ""}`;
+    const {subsection, quiz, attempt} = await searchParams;
+    const paramsToKeep = new URLSearchParams();
+    if (typeof subsection === "string") paramsToKeep.set("subsection", subsection);
+    if (typeof quiz === "string") paramsToKeep.set("quiz", quiz);
+    if (typeof attempt === "string") paramsToKeep.set("attempt", attempt);
+    const returnTo = `/ground-school/${encodeURIComponent(courseId)}${paramsToKeep.size ? `?${paramsToKeep}` : ""}`;
     const session = await getVerifiedCentralSession();
 
     if (!session) {
@@ -68,5 +73,9 @@ export default async function GroundSchoolCoursePage({params, searchParams}: {
     }
 
     if (!course) notFound();
-    return <CourseReadingView course={course} subsection={subsection}/>;
+    return <CourseReadingView course={course} subsection={subsection} quiz={typeof quiz === "string" ? {
+        id: quiz,
+        render: sectionId => <GroundSchoolQuiz courseId={course.id} sectionId={sectionId} quizId={quiz}
+            discordId={session.discordId} attempt={typeof attempt === "string" ? attempt : undefined}/>,
+    } : undefined}/>;
 }

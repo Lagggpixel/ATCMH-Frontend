@@ -41,6 +41,8 @@ export interface ChatThreadInfo {
     locked: boolean;
     archived: boolean;
     deleted: boolean;
+    /** Discord link that opens the learner's private thread; null when Discord is unavailable. */
+    url?: string | null;
 }
 
 export interface ChatStateResponse {
@@ -74,6 +76,12 @@ export class GroundSchoolApiError extends Error {
 }
 
 export const GROUND_SCHOOL_ENROLLED_EVENT = "atcmh:ground-school-enrolled";
+/** Dispatched on window to open the support chat from elsewhere on the page, e.g. "Ask a mentor". */
+export const GROUND_SCHOOL_CHAT_OPEN_EVENT = "atcmh:ground-school-chat-open";
+
+export function openGroundSchoolChat() {
+    window.dispatchEvent(new CustomEvent(GROUND_SCHOOL_CHAT_OPEN_EVENT));
+}
 
 export function dispatchGroundSchoolEnrolled() {
     if (typeof window !== "undefined") {
@@ -118,6 +126,68 @@ export function mergeChatMessages(existing: readonly ChatMessage[], incoming: re
     for (const msg of existing) byId.set(msg.id, msg);
     for (const msg of incoming) byId.set(msg.id, msg);
     return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+}
+
+/** Consecutive messages from one author closer together than this share a single name, avatar and time. */
+export const CHAT_GROUP_WINDOW_MS = 5 * 60 * 1000;
+
+export type ChatListItem =
+    | {kind: "day"; key: string; label: string}
+    | {kind: "system"; key: string; message: ChatMessage}
+    | {kind: "group"; key: string; mine: boolean; messages: ChatMessage[]};
+
+function localDayKey(date: Date): string {
+    return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+export function formatChatDayLabel(iso: string, now: Date = new Date()): string {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "";
+    if (localDayKey(date) === localDayKey(now)) return "Today";
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (localDayKey(date) === localDayKey(yesterday)) return "Yesterday";
+    return date.toLocaleDateString([], {
+        day: "numeric",
+        month: "short",
+        ...(date.getFullYear() === now.getFullYear() ? {} : {year: "numeric"}),
+    });
+}
+
+function authorKey(message: ChatMessage): string {
+    return message.senderRole === "LEARNER" ? "LEARNER" : (message.authorDiscordId ?? message.authorDisplayName);
+}
+
+/** Turns a sorted message list into day dividers, system lines and runs of messages from the same author. */
+export function buildChatListItems(messages: readonly ChatMessage[], now: Date = new Date()): ChatListItem[] {
+    const items: ChatListItem[] = [];
+    let currentDay: string | null = null;
+    let group: Extract<ChatListItem, {kind: "group"}> | null = null;
+    for (const message of messages) {
+        const created = new Date(message.createdAt);
+        const valid = !Number.isNaN(created.getTime());
+        const day: string | null = valid ? localDayKey(created) : currentDay;
+        if (valid && day !== currentDay) {
+            currentDay = day;
+            group = null;
+            items.push({kind: "day", key: `day-${message.id}`, label: formatChatDayLabel(message.createdAt, now)});
+        }
+        if (message.source === "SYSTEM" || message.senderRole === "SYSTEM") {
+            group = null;
+            items.push({kind: "system", key: `system-${message.id}`, message});
+            continue;
+        }
+        const previous = group?.messages[group.messages.length - 1];
+        const closeEnough = previous !== undefined && valid
+            && created.getTime() - new Date(previous.createdAt).getTime() <= CHAT_GROUP_WINDOW_MS;
+        if (group && previous && closeEnough && authorKey(previous) === authorKey(message)) {
+            group.messages.push(message);
+            continue;
+        }
+        group = {kind: "group", key: `group-${message.id}`, mine: message.senderRole === "LEARNER", messages: [message]};
+        items.push(group);
+    }
+    return items;
 }
 
 async function parseError(response: Response): Promise<GroundSchoolApiError> {

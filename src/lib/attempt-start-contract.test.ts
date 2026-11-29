@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 
 import { attemptIdForStart, attemptStartCookieName, createAttemptStart, orderAttemptQuestions, readAttemptStart } from "./attempt-start-contract";
+import { attemptCookieOptions } from "./exams-cookie";
 
 const secret = "s".repeat(32);
 const quizId = "c2a07cd2-3e2e-482e-b2ee-9d5c6fec6bc4";
@@ -20,6 +21,13 @@ test("attempt cookie names are isolated per validated quiz UUID", () => {
   assert.notEqual(attemptStartCookieName(quizA), attemptStartCookieName(quizB));
   assert.match(attemptStartCookieName(quizA), /^atcmh_exams_attempt_start_[0-9a-f]{32}$/);
   assert.throws(() => attemptStartCookieName("../../unsafe"), /valid UUID/);
+});
+
+test("embedded and standalone attempts use different cookie names and paths", () => {
+  const origin = "https://www.atcmh.org";
+  assert.notEqual(attemptStartCookieName(quizId, true), attemptStartCookieName(quizId));
+  assert.equal(attemptCookieOptions(origin, true).path, "/");
+  assert.equal(attemptCookieOptions(origin).path, "/exams");
 });
 
 test("one start always resolves to one opaque attempt UUID", () => {

@@ -1,5 +1,6 @@
 import {aviationSpeech} from "../radio-speech";
 import {createHmac} from "node:crypto";
+import {z} from "zod/v3";
 import type {SessionRecord} from "./session-service";
 import type {ScenarioDefinition} from "../scenarios";
 
@@ -32,8 +33,33 @@ export function sessionSpeechTexts(record: SessionRecord): string[] {
 }
 
 const preparing = new Set<string>();
-export function prepareSharedSpeech(sessionId: string, texts: readonly string[]): void {
-  prepareSessionSpeech(`session:${sessionId}`, texts, process.env.PUBLIC_ORIGIN ?? "sweatbox", sessionId);
+export const speechPreparationSchema = z.object({
+  scope: z.union([z.string().uuid(), z.string().regex(/^scenario:[\da-f-]{36}:(?:draft|\d{1,16})$/i)]),
+  texts: z.array(z.string().trim().min(1).max(6000)).min(1).max(5),
+}).strict();
+type SpeechPreparation = z.infer<typeof speechPreparationSchema>;
+let relay: ((notice: SpeechPreparation) => Promise<boolean>) | undefined;
+let relaying = false;
+
+export function configureRuntimeSpeechPreparation(deliver: typeof relay) {
+  relay = deliver;
+}
+
+export function prepareSessionRadio(record: SessionRecord, namespace: string) {
+  const texts = sessionSpeechTexts(record);
+  if (record.exercise.publishedAtis !== "ATIS UNAVAILABLE") texts.push(aviationSpeech(record.exercise.publishedAtis));
+  prepareSharedSpeech(record.id, texts, namespace);
+}
+
+export function prepareSharedSpeech(scope: string, texts: readonly string[], namespace: string): void {
+  const valid = [...new Set(texts.map(text => text.trim()).filter(text => text.length > 0 && text.length <= 6000))].slice(0, 5);
+  if (!valid.length) return;
+  if (!relay) {
+    prepareSessionSpeech(`session:${scope}`, valid, namespace, scope);
+  } else if (!relaying) {
+    relaying = true;
+    void relay({scope, texts: valid}).catch(() => false).finally(() => {relaying = false;});
+  }
 }
 
 export function prepareSessionSpeech(accountId: string, texts: readonly string[], namespace = process.env.PUBLIC_ORIGIN ?? "sweatbox", sessionId?: string): void {

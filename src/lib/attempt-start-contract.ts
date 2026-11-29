@@ -5,9 +5,9 @@ import type { QuizQuestion } from "./exams-repository";
 const attemptStartCookiePrefix = "atcmh_exams_attempt_start_";
 const quizUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export function attemptStartCookieName(quizId: string): string {
+export function attemptStartCookieName(quizId: string, embedded = false): string {
   if (!quizUuid.test(quizId)) throw new Error("Quiz ID must be a valid UUID");
-  return `${attemptStartCookiePrefix}${quizId.replace(/-/g, "").toLowerCase()}`;
+  return `${attemptStartCookiePrefix}${embedded ? "course_" : ""}${quizId.replace(/-/g, "").toLowerCase()}`;
 }
 
 export interface AttemptStart {

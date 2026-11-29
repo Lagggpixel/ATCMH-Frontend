@@ -39,6 +39,36 @@ export async function readGroundSchoolRetry(quizId: string, discordId: string) {
   return retryStatus(state, state?.now_seconds ?? 0);
 }
 
+export interface GroundSchoolRetryState {
+  /** 0 before any miss; 1-3 after the latest miss in the current cycle. */
+  failureNumber: number;
+  lock: GroundSchoolRetryStatus | null;
+  /** The failed attempt that started the current lock, when one is active. */
+  lockedAttemptId: string | null;
+}
+
+/** Seconds the learner will wait after their next miss, given the current cycle. */
+export function nextGroundSchoolWaitSeconds(failureNumber: number) {
+  return nextGroundSchoolFailure(failureNumber, 0).retryAt;
+}
+
+export async function readGroundSchoolRetryState(quizId: string, discordId: string): Promise<GroundSchoolRetryState> {
+  const [state] = await queryReadOnly<Array<RetryState & { now_seconds: number; locked_attempt_id: string | null }>>(
+    `SELECT r.failure_number, r.retry_at, r.last_percentage, UNIX_TIMESTAMP() AS now_seconds,
+            (SELECT f.attempt_id FROM ground_school_quiz_failures f
+              WHERE f.learner_discord_id = r.learner_discord_id AND f.retry_at = r.retry_at
+              ORDER BY f.recorded_at DESC LIMIT 1) AS locked_attempt_id
+       FROM ground_school_quiz_retry r WHERE r.quiz_id = ? AND r.learner_discord_id = ?`,
+    [quizId, discordId],
+  );
+  const lock = retryStatus(state, state?.now_seconds ?? 0);
+  return {
+    failureNumber: state?.failure_number ?? 0,
+    lock,
+    lockedAttemptId: lock ? state?.locked_attempt_id ?? null : null,
+  };
+}
+
 export async function readGroundSchoolFailure(attemptId: string): Promise<number | null> {
   const [failure] = await queryReadOnly<Array<RowDataPacket & { retry_at: number }>>(
     "SELECT retry_at FROM ground_school_quiz_failures WHERE attempt_id = ?", [attemptId],

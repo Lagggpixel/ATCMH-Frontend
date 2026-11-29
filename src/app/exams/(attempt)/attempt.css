@@ -5,7 +5,7 @@
 .attempt-header { min-width: 0; }
 .attempt-form--question .attempt-header { display: grid; align-content: start; gap: 24px; align-self: stretch; border-right: 1px solid #2b3d57; padding: 26px 22px; }
 .attempt-header .eyebrow { margin: 0 0 10px; color: #71bdff; font-size: .65rem; font-weight: 750; letter-spacing: .075em; text-transform: uppercase; }
-.attempt-header h1 { margin: 0; font-size: 1.05rem; font-weight: 750; line-height: 1.45; overflow-wrap: anywhere; }
+.attempt-header :is(h1, h3) { margin: 0; font-size: 1.05rem; font-weight: 750; line-height: 1.45; overflow-wrap: anywhere; }
 .attempt-progress { display: grid; gap: 10px; font-size: .85rem; }
 .attempt-progress strong { font-weight: 700; }
 .attempt-progress span { color: #afbed3; }
@@ -35,7 +35,7 @@
 .attempt-error { margin: 0; border: 1px solid #b75667; border-radius: 8px; background: #392433; padding: 14px; color: #ffd6dc; line-height: 1.5; overflow-wrap: anywhere; }
 .attempt-form--review { display: grid; gap: 28px; }
 .attempt-form--review .attempt-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-.attempt-form--review .attempt-header h1 { font-size: clamp(1.2rem, 2vw, 1.65rem); }
+.attempt-form--review .attempt-header :is(h1, h3) { font-size: clamp(1.2rem, 2vw, 1.65rem); }
 .attempt-form--review .attempt-timer { flex-shrink: 0; text-align: right; }
 .attempt-overview { min-width: 0; border: 1px solid #2b3d57; border-radius: 12px; background: #10223a; padding: 30px; }
 .attempt-overview__heading h2 { margin: 0 0 8px; font-size: 1.35rem; line-height: 1.4; }
@@ -81,7 +81,7 @@
   .attempt-page { width: calc(100% - 32px); padding-block: 24px 32px; }
   .attempt-form--question { gap: 18px; }
   .attempt-form--question .attempt-header { gap: 16px 12px; }
-  .attempt-header h1, .attempt-form--review .attempt-header h1 { font-size: 1rem; }
+  .attempt-header :is(h1, h3) { font-size: 1rem; }
   .attempt-header .eyebrow { font-size: .6rem; margin-bottom: 6px; }
   .attempt-timer { min-width: 90px; padding: 9px 10px; }
   .attempt-timer span { font-size: .58rem; }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+    buildChatListItems,
+    formatChatDayLabel,
     formatSenderRoleBadge,
     MAX_CHAT_ATTACHMENT_BYTES,
     mergeChatMessages,
@@ -68,4 +70,35 @@ test("role badges format staff roles cleanly and omit learner/system", () => {
     assert.equal(formatSenderRoleBadge("ADMIN"), "Admin");
     assert.equal(formatSenderRoleBadge("LEARNER"), null);
     assert.equal(formatSenderRoleBadge("SYSTEM"), null);
+});
+
+test("chat list groups consecutive messages by author within five minutes and adds day dividers", () => {
+    const now = new Date(2026, 10, 23, 18, 30);
+    const at = (day: number, hour: number, minute: number) => new Date(2026, 10, day, hour, minute).toISOString();
+    const items = buildChatListItems([
+        sampleMessage({id: 1, createdAt: at(22, 21, 14)}),
+        sampleMessage({id: 2, createdAt: at(23, 18, 2)}),
+        sampleMessage({id: 3, createdAt: at(23, 18, 4)}),
+        sampleMessage({id: 4, createdAt: at(23, 18, 9), senderRole: "MENTOR", authorDiscordId: "222", authorDisplayName: "Maya", source: "DISCORD"}),
+        sampleMessage({id: 5, createdAt: at(23, 18, 10), senderRole: "MENTOR", authorDiscordId: "222", authorDisplayName: "Maya", source: "DISCORD"}),
+        sampleMessage({id: 6, createdAt: at(23, 18, 11), senderRole: "SYSTEM", source: "SYSTEM", content: "Thread reopened"}),
+        sampleMessage({id: 7, createdAt: at(23, 18, 12), senderRole: "MENTOR", authorDiscordId: "222", authorDisplayName: "Maya", source: "DISCORD"}),
+        sampleMessage({id: 8, createdAt: at(23, 18, 30)}),
+        sampleMessage({id: 9, createdAt: at(23, 18, 36)}),
+    ], now);
+    assert.deepEqual(items.map(item => item.kind === "day" ? `day:${item.label}`
+        : item.kind === "system" ? `system:${item.message.id}`
+        : `${item.mine ? "me" : "staff"}:${item.messages.map(message => message.id).join(",")}`), [
+        "day:Yesterday", "me:1",
+        "day:Today", "me:2,3", "staff:4,5", "system:6", "staff:7", "me:8", "me:9",
+    ]);
+});
+
+test("chat day labels say Today, Yesterday, or a short date", () => {
+    const now = new Date(2026, 10, 23, 9, 0);
+    assert.equal(formatChatDayLabel(new Date(2026, 10, 23, 1, 0).toISOString(), now), "Today");
+    assert.equal(formatChatDayLabel(new Date(2026, 10, 22, 23, 0).toISOString(), now), "Yesterday");
+    assert.match(formatChatDayLabel(new Date(2026, 10, 12, 12, 0).toISOString(), now), /12/);
+    assert.match(formatChatDayLabel(new Date(2025, 0, 3, 12, 0).toISOString(), now), /2025/);
+    assert.equal(formatChatDayLabel("not a date", now), "");
 });

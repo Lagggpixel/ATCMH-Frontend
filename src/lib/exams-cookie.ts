@@ -55,7 +55,7 @@ export function legacyExamsCookieOptions(frontendPublicOrigin: string) {
   };
 }
 
-/** Attempt-start snapshots are only needed by the Exams app, not the API host. */
-export function attemptCookieOptions(frontendPublicOrigin: string) {
-  return legacyExamsCookieOptions(frontendPublicOrigin);
+/** Embedded attempts use the course page and the shared Exams submission API. */
+export function attemptCookieOptions(frontendPublicOrigin: string, embedded = false) {
+  return embedded ? sessionCookieOptions(frontendPublicOrigin) : legacyExamsCookieOptions(frontendPublicOrigin);
 }

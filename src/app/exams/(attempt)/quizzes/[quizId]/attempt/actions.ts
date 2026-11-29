@@ -19,6 +19,7 @@ export interface LearnerSubmissionInput {
   answers: Record<string, string | undefined>;
   submissionReason: "manual" | "timeout";
   renderedAttemptId?: string;
+  embedded?: boolean;
 }
 
 interface AttemptResult {
@@ -96,7 +97,7 @@ export async function executeLearnerSubmission(
         ? { attemptId }
         : { error: SUBMISSION_ERROR };
     };
-    if (covered) {
+    if (covered || input.embedded === true) {
       if (typeof renderedId !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(renderedId)) {
         return { error: SUBMISSION_ERROR };
       }
@@ -182,7 +183,7 @@ export async function submitLearnerAttempt(
   const result = await executeLearnerSubmission({
     getVerifiedLearnerIdentity: session.getVerifiedLearnerIdentity,
     resolveLearnerAccess: access.resolveLearnerAccess,
-    getVerifiedAttemptStart: attemptStartSession.getVerifiedAttemptStart,
+    getVerifiedAttemptStart: (discordId, quizId) => attemptStartSession.getVerifiedAttemptStart(discordId, quizId, input.embedded === true),
     getQuizForLearner: repository.getQuizForLearner,
     getAttemptByReference: repository.getAttemptByReference,
     validateSubmittedAnswers: attemptService.validateSubmittedAnswers,
@@ -196,7 +197,7 @@ export async function submitLearnerAttempt(
   }, input);
   // A response from an older tab must not clear a cookie issued by a more recent start.
   if ("attemptId" in result && !groundSchoolAssessmentCourse(input.quizId)) {
-    await attemptStartSession.clearAttemptStart(input.quizId);
+    await attemptStartSession.clearAttemptStart(input.quizId, input.embedded === true);
   }
   return result;
 }

@@ -2,7 +2,7 @@ import {remoteAssignment} from "./runtime-client";
 import {positionPresence} from "./position-state";
 import type {Exercise} from "../model";
 import type {RowDataPacket} from "mysql2/promise";
-import {queryReadOnly, withWriteTransaction} from "../../lib/simulator-db";
+import {afterWriteCommit, queryReadOnly, withWriteTransaction} from "../../lib/simulator-db";
 import {scenarioRuntimeSchema} from "../scenarios";
 import {getAirport} from "../airports";
 import {correctInitialDepartureRunway} from "../departure-airports";
@@ -11,6 +11,7 @@ import {SessionError, type AssignedSession, type SessionSummary} from "../sessio
 import {availableControl, type Seat, type SessionAssignment, type SessionRecord, type SessionStore} from "./session-service";
 import {recordReplay} from "./replay-store";
 import {readEndlessSnapshot, writeSessionSnapshot} from "./endless-access";
+import {prepareSessionRadio} from "./speech-preparation";
 
 interface SessionRow extends RowDataPacket {
   scenario_title?: string | null; scenario_finished?: string | null;
@@ -75,6 +76,7 @@ export const sqlSessionStore: SessionStore = {
       } else await connection.execute("INSERT INTO simulator_sessions (id,owner_id,title,created_at,updated_at,tick_at,content_revision,snapshot,owner_name) VALUES (?,?,?,?,?,?,?,?,?)",
         [record.id, record.ownerId, record.title, record.createdAt, record.updatedAt, record.tickAt, record.contentRevision, writeSessionSnapshot(record), record.ownerName ?? null]);
       await recordReplay(connection, record);
+      afterWriteCommit(() => prepareSessionRadio(record, process.env.FRONTEND_PUBLIC_ORIGIN ?? "atcmh"));
     });
   },
   async transaction(id, run) {

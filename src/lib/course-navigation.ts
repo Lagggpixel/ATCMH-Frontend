@@ -34,3 +34,7 @@ export function resumeSubsection(
 export function subsectionHref(courseId: string, sectionId: string, basePath?: string) {
   return `${basePath ?? `/ground-school/${encodeURIComponent(courseId)}`}?subsection=${encodeURIComponent(sectionId)}`;
 }
+
+export function courseQuizHref(courseId: string, sectionId: string, quizId: string) {
+  return `${subsectionHref(courseId, sectionId)}&quiz=${encodeURIComponent(quizId)}`;
+}

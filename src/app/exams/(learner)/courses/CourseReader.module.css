@@ -387,6 +387,13 @@
 .pageNavigation a, .pageNavigation button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 120px; min-height: 46px; padding: 10px 17px; border: 1px solid var(--dashboard-border); border-radius: 8px; background: transparent; color: var(--dashboard-muted); font: inherit; font-size: 1rem; font-weight: 650; text-decoration: none; cursor: pointer; }
 .pageNavigation .nextLink { border-color: var(--dashboard-button); background: var(--dashboard-button); color: var(--dashboard-on-button); }
 .pageNavigation button:disabled { opacity: .5; cursor: default; }
+.pageNavigation .nextLink:disabled { border-color: var(--dashboard-border); background: var(--dashboard-inset, #edf2f8); color: var(--dashboard-muted); opacity: 1; cursor: not-allowed; }
+.nextAction { display: grid; justify-items: end; gap: 8px; }
+.nextAction .error { max-width: 360px; }
+@keyframes readerSectionEnter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .readerMain .section { animation: readerSectionEnter .32s cubic-bezier(.2, .7, .2, 1); }
+}
 .readerShell :is(a, button, summary, input, textarea):focus-visible { outline: 3px solid var(--dashboard-focus); outline-offset: 3px; }
 .readerMain .activityCard button:disabled, .readerMain .quizCard button:disabled { opacity: .65; cursor: default; }
 .mobileCourseHeading { display: none; }

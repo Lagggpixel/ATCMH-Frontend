@@ -6,6 +6,7 @@ type SubmitAttempt = (input: {
   answers: Record<string, string>;
   submissionReason: "manual";
   renderedAttemptId?: string;
+  embedded?: boolean;
 }) => Promise<SubmissionResult>;
 
 async function readBoundedUtf8Body(request: Request): Promise<{ body?: string; tooLarge: boolean }> {
@@ -64,6 +65,7 @@ export async function submitKeepaliveAttempt(
   }
   if (!body || typeof body !== "object" || Array.isArray(body)
     || ("renderedAttemptId" in body && typeof body.renderedAttemptId !== "string")
+    || ("embedded" in body && typeof body.embedded !== "boolean")
     || !("answers" in body) || !body.answers || typeof body.answers !== "object" || Array.isArray(body.answers)) {
     return errorResponse("Invalid submission.", 400);
   }
@@ -75,6 +77,7 @@ export async function submitKeepaliveAttempt(
       submissionReason: "manual",
       ...("renderedAttemptId" in body && typeof body.renderedAttemptId === "string"
         ? { renderedAttemptId: body.renderedAttemptId } : {}),
+      ...("embedded" in body && body.embedded === true ? { embedded: true } : {}),
     });
     return Response.json(result, { status: "attemptId" in result ? 200 : 503 });
   } catch {

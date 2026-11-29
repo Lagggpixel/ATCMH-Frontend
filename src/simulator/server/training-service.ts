@@ -10,6 +10,7 @@ import {sqlSessionStore} from "./session-store";
 import {availableControl, SessionService, type Actor} from "./session-service";
 import {notifyFeedback} from "./assignment-notifications";
 import {isRadarStation, rejectMovedRadar} from "./radar-moved";
+import {prepareSharedSpeech, scenarioSpeechTexts} from "./speech-preparation";
 
 interface ScenarioRow extends RowDataPacket {id: string; owner_id: string; owner_name: string | null; version: number; published_revision: number; updated_at: number; draft: string; published_definition?: string | null}
 interface RevisionRow extends RowDataPacket {definition: string}
@@ -51,6 +52,8 @@ export class TrainingService {
         id = randomUUID();
         await connection.execute("INSERT INTO simulator_scenarios (id,owner_id,version,published_revision,updated_at,draft,owner_name) VALUES (?,?,1,0,?,?,?)", [id, actor.accountId, Date.now(), JSON.stringify(draft), actor.displayName ?? null]);
       }
+      const scope = `scenario:${id}:draft`;
+      afterWriteCommit(() => prepareSharedSpeech(scope, scenarioSpeechTexts(draft), process.env.FRONTEND_PUBLIC_ORIGIN ?? "atcmh"));
       return this.scenario(actor, id);
     });
   }
@@ -65,6 +68,7 @@ export class TrainingService {
       const revision = record.publishedRevision + 1;
       await connection.execute("INSERT INTO simulator_scenario_revisions (scenario_id,revision,created_at,definition) VALUES (?,?,?,?)", [id, revision, Date.now(), JSON.stringify(record.draft)]);
       await connection.execute("UPDATE simulator_scenarios SET published_revision=?,version=version+1,updated_at=? WHERE id=?", [revision, Date.now(), id]);
+      afterWriteCommit(() => prepareSharedSpeech(`scenario:${id}:${revision}`, scenarioSpeechTexts(record.draft), process.env.FRONTEND_PUBLIC_ORIGIN ?? "atcmh"));
       return this.scenario(actor, id);
     });
   }

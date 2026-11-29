@@ -9,7 +9,7 @@ import { resolveLearnerAccess } from "@/src/lib/learner-access";
 import { authorizeLearnerMutation } from "@/src/lib/browser-session";
 import { attemptCookieOptions } from "@/src/lib/exams-cookie";
 import { getAppBaseUrl } from "@/src/lib/app-url";
-import { isCourseId } from "@/src/lib/course-api-client";
+import { isCourseId, isPublishedCourseQuiz } from "@/src/lib/course-api-client";
 import { groundSchoolAssessmentCourse } from "@/src/lib/ground-school-assessments";
 import { startGroundSchoolAttempt } from "@/src/lib/ground-school-retry";
 import { withWriteTransaction } from "@/src/lib/db";
@@ -24,8 +24,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ qui
   const identity = await getVerifiedLearnerIdentity();
   if (!identity) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-  const requestedCourseIdValue = new URL(request.url).searchParams.get("courseId");
+  const search = new URL(request.url).searchParams;
+  const requestedCourseIdValue = search.get("courseId");
   const requestedCourseId = requestedCourseIdValue && isCourseId(requestedCourseIdValue) ? requestedCourseIdValue : undefined;
+  const embedded = search.get("embedded") === "1";
+  if (embedded && (!requestedCourseId || !await isPublishedCourseQuiz(requestedCourseId, quizId))) {
+    return new Response("Quiz not found", { status: 404 });
+  }
   const access = await resolveLearnerAccess(identity.discordId);
   const quiz = await (requestedCourseId
     ? getQuizForLearner(quizId, {...access, courseId: requestedCourseId})
@@ -34,10 +39,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ qui
   const secret = process.env.EXAMS_LEARNER_SESSION_SECRET;
   if (!secret || secret.length < 32) return new Response("Exam sessions are not configured", { status: 503 });
 
-  const cookieName = attemptStartCookieName(quiz.id);
+  const cookieName = attemptStartCookieName(quiz.id, embedded);
   const attemptUrl = `/exams/quizzes/${encodeURIComponent(quiz.id)}/attempt`;
   const cookieOptions = {
-    ...attemptCookieOptions(getAppBaseUrl().origin),
+    ...attemptCookieOptions(getAppBaseUrl().origin, embedded),
     maxAge: Math.max(8 * 60 * 60, quiz.timeLimitSeconds + 60 * 60),
   };
   const recordStart = (start: AttemptStart) => emitDashboardAuditEvent(attemptStartedAuditEvent({

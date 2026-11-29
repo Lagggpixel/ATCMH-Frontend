@@ -72,7 +72,7 @@ a { color: inherit; }
 .attempt-result-card { width: min(100%, 760px); overflow: hidden; border: 1px solid #30384d; border-radius: 12px; background: rgb(12 16 39 / 90%); box-shadow: 0 20px 48px rgb(0 0 0 / 24%); }
 .attempt-result-card__header { padding: 42px 40px 30px; text-align: center; }
 .attempt-result-card .eyebrow { margin: 0 0 10px; color: #67e8f9; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.attempt-result-card h1 { margin: 0; font-size: 30px; font-weight: 600; }
+.attempt-result-card :is(h1, h3) { margin: 0; font-size: 30px; font-weight: 600; }
 .attempt-result-score { display: block; margin-top: 20px; color: #67e8f9; font-size: clamp(58px, 10vw, 82px); line-height: 1; letter-spacing: -.05em; }
 .attempt-result-message { margin: 14px 0 0; color: #b5bdcf; }
 .attempt-result-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0; border-block: 1px solid #30384d; padding: 18px 40px; background: rgb(3 7 25 / 52%); }
