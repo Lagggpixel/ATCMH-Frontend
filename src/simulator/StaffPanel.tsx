@@ -29,7 +29,7 @@ import ScenarioFlightPlan from "./ScenarioFlightPlan";
 
 
 import {arrivalWorkflow} from "./arrival-workflow";
-import {MAX_AIRCRAFT,  intentionsOf, pendingCommands, stripRunway, type Action, type Aircraft, type Exercise, type Frequency, type Instruction, type Leg, type Runway, type Direction} from "./model";
+import {MAX_AIRCRAFT,  intentionsOf, patternLegLabel, pendingCommands, stripRunway, type Action, type Aircraft, type Exercise, type Frequency, type Instruction, type Leg, type Runway, type Direction} from "./model";
 import {sessionPath} from "./sessions";
 import {InterceptFeedback, MessageLog} from "./MessagePanel";
 import IntentionsControls from "./IntentionsControls";
@@ -197,6 +197,30 @@ export default function StaffPanel(props: Props) {
   </section>;
 }
 
+/** Staff override for the aircraft this one follows, for when the engine or the controller got the order wrong. */
+function SequenceControl({aircraft: a, exercise, onManeuver}: {aircraft: Aircraft; exercise: Exercise; onManeuver: (command: Instruction) => void}) {
+  const {sequenceCandidates, followedAircraft, sequenceIssue} = engineFor(exercise);
+  const candidates = sequenceCandidates(a, exercise.aircraft), following = followedAircraft(a, exercise.aircraft), issue = sequenceIssue(a, exercise.aircraft);
+  if (!candidates.length && !a.sequence) return null;
+  const departure = ["parked", "pushback", "taxi", "lineup"].includes(a.mode);
+  const choose = (id: string) => {
+    const index = candidates.findIndex(other => other.id === id);
+    onManeuver(id ? {type: "sequence", number: Math.min(8, Math.max(0, index) + 2), followingId: id, ...(departure ? {departure: true} : {})} : {type: "sequence", number: 1, ...(departure ? {departure: true} : {})});
+  };
+  const describe = (other: Aircraft) => departure ? other.callsign : `${other.callsign} · ${patternLegLabel(other).replace(/^\w/, letter => letter.toUpperCase())}`;
+  const id = `${a.id}-sequence`;
+  return <div className={workspace.controlGroup} data-sequence-control>
+    <h3 id={id}>Traffic to follow</h3>
+    <label>Follows<select aria-labelledby={id} value={following?.id ?? ""} onChange={event => choose(event.target.value)}>
+      <option value="">No one · number 1</option>
+      {candidates.map(other => <option key={other.id} value={other.id}>{describe(other)}</option>)}
+      {following && !candidates.some(other => other.id === following.id) ? <option value={following.id}>{following.callsign}</option> : null}
+    </select></label>
+    {issue ? <p className={workspace.sequenceWarning} role="status"><strong>{following ? "Check this sequence" : "Sequence not understood"}</strong>{issue}</p> : null}
+    <p className={styles.controlHint}>Staff override · sets who {a.callsign} follows without a radio call.</p>
+  </div>;
+}
+
 function AircraftControls({exercise, selected: a, dispatch, onSelect, editMode, onEditMode, onPlanTaxi, owner, section, prepareSpeech}: Props & {selected: Aircraft; section: string}) {
   const replyId = useId();
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -238,6 +262,7 @@ function AircraftControls({exercise, selected: a, dispatch, onSelect, editMode, 
   return <fieldset disabled={!owner} className={`${styles.controlFields} ${workspace.fields}`}>
     {section === "expectations" && sequenceStatus(a, exercise.aircraft) ? <p className={styles.controlHint} role="status">{sequenceStatus(a, exercise.aircraft)}</p> : null}
     {section === "expectations" ? <>
+      <SequenceControl aircraft={a} exercise={exercise} onManeuver={maneuver}/>
       {arrival ? <section className={styles.arrivalExpectations} aria-label="Mentor arrival expectations"><strong>Expected replies · mentor only · runway {arrival.runway}</strong><ol><li>Pattern Entry · {arrival.entry ? "Sent" : "Awaiting"}</li><li>Sequence · {arrival.sequenceRequired ? arrival.sequence ? "Sent" : "Awaiting — aircraft is not first" : "Not required — aircraft is first"}</li><li>{arrival.option ? "Option" : "Landing"} Clearance · {arrival.clearance ? "Sent in order" : "Awaiting"}</li></ol></section> : null}
       {!arrival ? <p className={styles.controlHint}>No arrival expectations for this aircraft.</p> : null}
     </> : null}
@@ -299,6 +324,7 @@ function AircraftControls({exercise, selected: a, dispatch, onSelect, editMode, 
       <div className={workspace.formRow}><label>Assigned runway<select aria-label="Assigned runway" value={a.runway ?? defaultRunway(AIRPORT)} onChange={e => maneuver({type: "runway", runway: e.target.value as Runway})}>{runwayEnds(AIRPORT).map(end => <option key={end.id}>{end.id}</option>)}</select></label><label>Pattern direction<select value={a.hand} onChange={e => edit({hand: e.target.value as "left" | "right"})}><option value="left">Left traffic</option><option value="right">Right traffic</option></select></label><LandingOutcomeControl compact value={a.landing} onChange={outcome => maneuver({type: "outcome", outcome})}/></div>
       <div className={workspace.controlGroup}><h3 id={`${a.id}-legs`}>Pattern leg</h3><div className={workspace.segmented} role="group" aria-labelledby={`${a.id}-legs`}>{(["upwind", "crosswind", "downwind", "base", "final"] as Leg[]).map(leg => <button key={leg} disabled={!!validateInstruction(a, {type: "pattern", leg})} aria-pressed={a.mode === "pattern" && a.leg === leg} onClick={() => maneuver({type: "pattern", leg})}>{leg}</button>)}</div></div>
       <div className={workspace.controlGroup}><h3>Pattern & landing actions</h3><div className={workspace.actionRow}><button disabled={!!validateInstruction(a, {type: "extend", leg: "upwind"})} onClick={() => maneuver({type: "extend", leg: "upwind"})}>Extend upwind</button><button disabled={!!validateInstruction(a, downwindAction)} onClick={() => maneuver(downwindAction)}>{extendingDownwind ? "Turn base" : "Extend downwind"}</button><span className={workspace.actionDivider} aria-hidden="true"/><button className={a.clearedToLand ? styles.cancelLanding : styles.allowLanding} disabled={!!validateInstruction(a, {type: "land"})} onClick={() => a.clearedToLand ? edit({clearedToLand: false, optionHand: undefined}) : maneuver({type: "land"})}>{a.clearedToLand ? "Cancel landing" : "Allow landing"}</button><button className={styles.goAround} disabled={!!validateInstruction(a, {type: "go-around"})} onClick={() => maneuver({type: "go-around"})}>Go around</button></div></div>
+      <SequenceControl aircraft={a} exercise={exercise} onManeuver={maneuver}/>
       <p className={styles.flightStatus} role="status">{a.clearedToLand ? a.clearedForOption ? "Option permitted" : "Landing permitted · full stop" : "Landing not permitted"} · {Math.round(a.altitude)} ft MSL{sequenceStatus(a, exercise.aircraft) ? ` · ${sequenceStatus(a, exercise.aircraft)}` : ""}</p>
     </section> : null}
     {section === "routes" ? <>

@@ -88,9 +88,10 @@ test("departing and transitioning traffic cannot keep another aircraft extending
     state = assign(state, command, 0);
     assert.equal(state.aircraft[1].sequence, undefined);
     state = restore(state);
-    const rejected = applyEnvelope(state, {id: randomUUID(), time: 0, action: {kind: "maneuver", aircraftId: follower.id, command: {type: "sequence", number: 2, traffic: "Final"}}});
-    assert.match(rejected.error!, /eligible predecessor/);
-    assert.equal(state.aircraft[1].sequence, undefined, "departures must not be selected as arrivals");
+    const unmatched = applyEnvelope(state, {id: randomUUID(), time: 0, action: {kind: "maneuver", aircraftId: follower.id, command: {type: "sequence", number: 2, traffic: "Final"}}});
+    assert.equal(unmatched.error, undefined, "a sequence is never refused");
+    assert.equal(unmatched.state.aircraft[1].sequence?.followingId, undefined, "departures must not be selected as arrivals");
+    assert.match(unmatched.state.aircraft[1].sequence?.issue ?? "", /no other arrival traffic/);
     state = assign(state, {type: "pattern", leg: "final"}, 0);
     assert.equal(state.aircraft[0].leavingCircuit, undefined);
     state = assign(state, {type: "sequence", number: 2, traffic: "Final"}, 1);

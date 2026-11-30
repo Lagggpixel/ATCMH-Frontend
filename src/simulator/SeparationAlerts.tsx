@@ -7,11 +7,12 @@ import {feet, incidentClock, incidentSignature, nm, orderedIncidents, tagLineTex
 import styles from "./SeparationAlerts.module.css";
 
 /** Alert lines drawn above a callsign tag. They are positioned outside the tag, so its own lines never move. */
-export function SeparationTagLines({conflicts, agl, callsign, side, filled}: {
-  conflicts: readonly SeparationAlert[]; agl?: number; callsign: (id: string) => string; side: "left" | "right"; filled: (otherId: string) => boolean;
+export function SeparationTagLines({conflicts, agl, sequence, callsign, side, filled}: {
+  conflicts: readonly SeparationAlert[]; agl?: number; /** A sequence staff should check. */ sequence?: string; callsign: (id: string) => string; side: "left" | "right"; filled: (otherId: string) => boolean;
 }) {
-  if (!conflicts.length && agl === undefined) return null;
+  if (!conflicts.length && agl === undefined && !sequence) return null;
   return <span className={styles.tagLines} data-side={side}>
+    {sequence ? <span className={styles.line} data-kind="seq" title={sequence}><span className={styles.lineBadge}>SEQ</span>CHECK</span> : null}
     {agl !== undefined ? <span className={styles.line} data-kind="terr"><span className={styles.lineBadge}>TERR</span>{`${Math.floor(agl)}FT AGL`}</span> : null}
     {conflicts.map(alert => <span key={alert.otherId} className={styles.line} data-kind="los" data-filled={filled(alert.otherId)}>
       <span className={styles.lineBadge}>LOS</span>{tagLineText(callsign(alert.otherId), alert)}

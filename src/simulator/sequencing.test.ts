@@ -180,7 +180,7 @@ test("pattern entry after a transition restores its follow link on manual and au
   }
 });
 
-test("sequencing survives a stale spoken leg and rejects circular follow dependencies", () => {
+test("sequencing survives a stale spoken leg and lets the newest sequence break a circular follow", () => {
   const e = engineFor({airport: "EGPH"}); let s = withFixedReadbackDelay(e.initialExercise());
   s.aircraft = ["a", "b"].map((id, i) => {const a = e.newAircraft(id, true); a.leg = "downwind"; a.position = {...e.patternTargets(a).crosswind, x: e.patternTargets(a).crosswind.x + i}; return a;});
   const first = e.applyEnvelope(s, {id: "follow-b", time: 1, action: {kind: "command", aircraftId: "a", frequency: "tower", command: {type: "sequence", number: 2, traffic: "Final"}, text: "number 2 traffic final"}});
@@ -188,7 +188,56 @@ test("sequencing survives a stale spoken leg and rejects circular follow depende
   s = act(s, {kind: "pilot", aircraftId: "a", replyTo: "follow-b", assign: true, text: "Number 2"});
   assert.equal(s.aircraft[0].sequence?.followingId, "b");
   const second = e.applyEnvelope(s, {id: "follow-a", time: 2, action: {kind: "command", aircraftId: "b", frequency: "tower", command: {type: "sequence", number: 2, traffic: patternLegLabel(s.aircraft[0])}, text: "number 2"}});
-  assert.match(second.error!, /follow each other/); assert.equal(second.state, s);
+  assert.equal(second.error, undefined, "a sequence is never refused"); s = second.state;
+  s = act(s, {kind: "pilot", aircraftId: "b", replyTo: "follow-a", assign: true, text: "Number 2"});
+  assert.equal(followedAircraft(s.aircraft[1], s.aircraft)?.id, "a", "the newest sequence wins");
+  assert.equal(followedAircraft(s.aircraft[0], s.aircraft), undefined);
+  assert.match(e.sequenceStatus(s.aircraft[0], s.aircraft), /Sequence not understood · Was following/);
+});
+
+test("an unmatched sequence is sent and flagged to staff instead of refused", () => {
+  let state = traffic();
+  state.aircraft = state.aircraft.filter(a => a.id === "follower" || a.id === "other");
+  assert.equal(engineFor(state).validateControllerMessage(state, state.aircraft[0], sequence(2, "Right Downwind"), "tower"), null);
+  state = send(state, sequence(2, "Right Downwind"));
+  assert.equal(followedAircraft(state.aircraft[0], state.aircraft), undefined);
+  assert.match(engineFor(state).sequenceIssue(state.aircraft[0], state.aircraft) ?? "", /no other arrival traffic for runway/);
+  assert.match(sequenceStatus(state.aircraft[0], state.aircraft), /^Sequence not understood/);
+  const restored = restoreExercise(exerciseSchema.parse(JSON.parse(JSON.stringify(state))));
+  assert.ok(engineFor(restored).sequenceIssue(restored.aircraft[0], restored.aircraft), "the warning survives a snapshot");
+});
+
+test("a number past the end of the order follows the last aircraft and is flagged", () => {
+  let state = traffic();
+  state = send(state, sequence(5, "Final"));
+  assert.equal(followedAircraft(state.aircraft[0], state.aircraft)?.id, "first", "follows the aircraft on the named leg");
+  assert.match(engineFor(state).sequenceIssue(state.aircraft[0], state.aircraft) ?? "", /only 2 other arrival aircraft/);
+});
+
+test("a likely miscounted number keeps the numbered predecessor and is flagged", () => {
+  let state = traffic();
+  // Order: first (final), second (base). Number 3 names second, but the controller said final.
+  state = send(state, sequence(3, "Final"));
+  assert.equal(followedAircraft(state.aircraft[0], state.aircraft)?.id, "second");
+  assert.match(engineFor(state).sequenceIssue(state.aircraft[0], state.aircraft) ?? "", /Number 3 is .* on that leg/);
+  // A matching number and leg binds without a warning.
+  state = send(state, sequence(3, "Left Base"));
+  assert.equal(followedAircraft(state.aircraft[0], state.aircraft)?.id, "second");
+  assert.equal(engineFor(state).sequenceIssue(state.aircraft[0], state.aircraft), undefined);
+});
+
+test("staff can set or clear the aircraft another one follows", () => {
+  let state = traffic();
+  const e = engineFor(state);
+  assert.deepEqual(e.sequenceCandidates(state.aircraft[0], state.aircraft).map(a => a.id), ["first", "second"]);
+  state = act(state, {kind: "maneuver", aircraftId: "follower", command: {type: "sequence", number: 2, followingId: "second"}});
+  assert.equal(followedAircraft(state.aircraft[0], state.aircraft)?.id, "second");
+  assert.equal(state.messages.length, 0, "a staff override makes no radio call");
+  const refused = applyEnvelope(state, {id: "follow-other-runway", time: 1, action: {kind: "maneuver", aircraftId: "follower", command: {type: "sequence", number: 2, followingId: "other"}}});
+  assert.equal(refused.error, undefined);
+  assert.match(e.sequenceIssue(refused.state.aircraft[0], refused.state.aircraft) ?? "", /cannot follow it/);
+  state = act(state, {kind: "maneuver", aircraftId: "follower", command: {type: "sequence", number: 1}});
+  assert.equal(state.aircraft[0].sequence, undefined);
 });
 
 test("Heathrow resequencing respects the assigned leader ahead of a closer downwind aircraft", () => {

@@ -817,6 +817,9 @@
 .menteeSimulator .commandMain>:is(.messageEntries,.compose,section) {margin:calc(8 * var(--controller-unit));min-width:0}
 .menteeSimulator .commandPanel :is(.messageEntries) button {height:calc(55 * var(--controller-unit));min-height:calc(55 * var(--controller-unit));width:100%;flex:none;margin:0;overflow:hidden;padding:calc(8 * var(--controller-unit)) calc(12 * var(--controller-unit));font-size:calc(12 * var(--command-text-unit,var(--controller-unit)));line-height:1.25}
 .menteeSimulator .commandPanel :is(.messageEntries) button>div {min-width:0;overflow-wrap:anywhere}
+/* A row with an explanation grows to fit it instead of drawing the two lines over the next row. */
+.menteeSimulator .commandPanel .messageEntries button:has(>div>small) {height:auto;padding-block:calc(6 * var(--controller-unit))}
+.menteeSimulator .commandPanel .messageEntries button>div>small {margin-top:calc(3 * var(--controller-unit));font-size:calc(10 * var(--command-text-unit,var(--controller-unit)));line-height:1.25;overflow-wrap:normal}
 .commandHistory {flex:0 0 23%;min-height:0;min-width:0;margin:calc(8 * var(--controller-unit));background:#171717;overflow:hidden}
 .commandHistory>.messageLog {height:100%;width:100%}
 .menteeSimulator:has(.commandPanel) .contextAnchor {z-index:33}

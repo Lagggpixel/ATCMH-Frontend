@@ -8,6 +8,11 @@ export interface ChangelogDay {readonly date: string; readonly updates: readonly
  * layout changes. Say mentor/mentee, and trim radar-only sentences. Add to the London calendar day it shipped.
  */
 export const CHANGELOG: readonly ChangelogDay[] = [
+  {date: "2026-11-30", updates: [
+      {title: "Sequences are always sendable", description: "Traffic to Follow options are never greyed out. When the traffic order can't match the number or leg you sent, the aircraft still reads it back and mentors see a yellow SEQ CHECK line above its tag with the reason in its Expectations."},
+      {title: "Fix who an aircraft follows", description: "Mentors can choose the aircraft another one follows, or set it to follow no one, from Expectations or Pattern & landing. The change happens without a radio call."},
+      {title: "Smarter sequence matching", description: "A number higher than the traffic ahead follows the last aircraft, preferring one on the leg you named. Re-sequencing two aircraft so they would follow each other keeps the newest instruction and flags the other aircraft."},
+    ]},
   {date: "2026-11-11", updates: [
     {title: "Correct scenario pilot requests", description: "Parked aircraft at Stansted and other airports now offer pushback and taxi requests in timeline events. Request choices follow the selected aircraft's frequency and the scenario airport."},
   ]},
