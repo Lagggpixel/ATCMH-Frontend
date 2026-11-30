@@ -1,535 +1,92 @@
-## Scope settings
-
-Both hosts use the Infinite Flight ATC menu labels: Fixes, Navaids, Airspaces, Taxiways, Approaches, Uncontrolled Airports, Aircraft Trails, Only Trails On Frequency, Hide Traffic, Winds Aloft and Clear All Procedures. A fresh scope starts with Fixes/Navaids/Winds Aloft off and the other layers on. There is no separate waypoint-name setting or Show All Traffic entry; selecting the active altitude filter again clears it. Filters keep aircraft tuned to the trainee's frequency visible, including above/below the selected band. Staff's all-frequency view has no single tuned-frequency exemption. The 15K filter is unrelated to altitude-choice units: Infinite Flight uses feet through 17,000 and flight levels from FL180.
-
-Airspaces controls ordinary pinned center/FIR boundaries. Active training facilities and airspaces selected by tapping the map keep their thicker outlines when it is off. The switch closes the menu immediately and is remembered locally per controller type; disabling it prevents new airspace tap selections. Boundaries have no airspace name label. Activity comes from the exercise, not a live Infinite Flight connection. Nearby airport symbols come from InfiniteHorizon's `navigation.airport.map-overlay` API (100 NM radius, up to 150 airports); Uncontrolled Airports hides only non-towered background fields. The existing `INFINITE_HORIZON_API_KEY` must have this read-only policy enabled before release. Production verification on 24 October 2026 returned 403 for the existing standalone credential; no live permission change was made. Navaids and fixes use the shared classified navigation catalogue. The active airport and its approach guides remain visible independently of the background Approaches switch.
-
-Background approach cones use the same map request with `includeApproaches=1`: one batch of real runway endpoints/equipment for the nearby airports, independent of aircraft destinations. Each runway end has one 11 NM cone and centerline; only ends with both localizer and glideslope use ILS colors. Approaches controls these background cones; the current airport's pinned cones always stay visible. This requires the matching InfiniteHorizon backend support for `approaches` in the map response to be released before either web consumer. Missing geometry produces the airport-layer Retry state, rather than silently claiming there are no nearby cones. This change is prepared locally only; do not deploy without user authorization.
-
-Winds Aloft loads a display-only Open-Meteo forecast at nine points around the training airport. Its IF-named altitude selector interpolates wind vectors using actual model geopotential heights; it does not treat pressure levels as fixed heights. AUTO uses the selected aircraft's altitude, or surface with no selection. The forecast time/source are shown, missing data offers Retry, and successful loads are cached for ten minutes. This forecast does not change saved exercise weather or flight dynamics and is not Infinite Flight's authenticated weather pack.
-
-Open airport information → Procedures to select display overlays. Clear All Procedures removes those local overlays without modifying saved aircraft flight plans or issuing instructions. Learners may fetch overlay geometry; the existing staff-only route-import authorization and 200-point aircraft-route limit remain in force.
-
-STARs follow Infinite Flight flight-plan loading: unresolved source legs are omitted and the remaining fixes are connected directly. These routes are labelled Simplified in the picker, saved flight plan and procedure overlay; they do not reconstruct missing courses or the published procedure. SID and approach imports still require their retained legs to resolve.
-
-## Magnetic headings and missed approaches
-
-A heading-only radio vector requires an accepted altitude assignment. Otherwise Automatic replies Unable and retains the existing lateral guidance, including a flight plan; manual radio acceptance is also blocked, and the trainer can send Unable. Current altitude, pending controller-strip assignments and planned route/STAR altitude targets do not qualify. Include an altitude with the heading or assign one first. Route-derived targets retain their provenance through snapshots and profile edits; explicit altitude instructions replace them. Staff movement overrides remain available.
-
-Controller heading instructions, drag-vector labels, aircraft heading displays, scenario heading inputs and spawn heading inputs use magnetic north. Aircraft `heading`/`targetHeading`, runway endpoints, flight-plan/hold geometry and `RadarApproach.missedHeading` remain true-north values internally and in saved snapshots. Convert magnetic instructions to true only when assigning lateral guidance; convert true geometry to magnetic before displaying or composing a drag heading. Stored aircraft state and recorded replay frames are never reconverted on load. Altitude-only instructions retain the current lateral target and ongoing turn.
-
-Every supported airport has a pinned WMM-2025 declination at its origin/elevation, computed for 22 October 2026 with east-positive variation (`true = magnetic + variation`). The small generated table is used by both client and server; the model library is a development dependency only. `npm run data:magnetic` regenerates it and `node scripts/generate-magnetic-variation.mjs --check` verifies it. Adding an airport requires regenerating this table; missing variation fails explicitly. Runway identifiers are never used to estimate variation. This is a fixed airport-level training model, without in-sector magnetic-field or wind variation.
-
-The existing 35-degree ILS intercept limit compares true aircraft heading against true localizer geometry. Automatic missed approaches retain an explicit configured procedural heading; a controller's altitude-only missed instruction keeps the existing lateral target. A pilot's missed-approach report makes both Vectoring Instructions and Missed Approach Instructions available as contextual replies. Missed instructions remain valid after subsequent ordinary vectors until a new approach clearance. Automatic missed-approach reasons remain trainer-only.
-
 # ATCMH Sweatbox
 
+Sweatbox is an ATC training simulator with live staff-led sessions, reusable
+scenarios and recorded attempts. Open the ATCMH workspace at `/sweatbox`.
 
-## Learned quick commands
+## Architecture
 
-The aircraft ATC window has a scrollable shortcut column beside the normal menu and message log. Sending an eligible controller message learns its short name and saved options. Tapping the shortcut immediately attempts the same instruction for the currently open aircraft; it does not reopen options or confirmation. Existing connection, pause, frequency and command validation still apply.
+| Area | Location and responsibility |
+| --- | --- |
+| Web entry points | `src/app/simulator` serves the workspace, staff and mentee views, scenarios and replays. Next.js routes the public `/sweatbox` paths here. |
+| HTTP API | `src/app/api/simulator` provides session, scenario, replay, weather and navigation endpoints. |
+| Shared engine | `engine.ts`, `model.ts` and the other files pinned by `scripts/sweatbox-engine-lock.json` provide aircraft dynamics, command handling and scenario state. |
+| ATCMH integration | `src/simulator` contains the host UI, scope, wording and data adapters. Its `server/` directory handles access, session persistence, replay storage and provider calls. |
+| Airport data | `src/simulator/data` contains bundled airport geometry and magnetic variation. Additional scope overlays use the navigation and weather endpoints. |
 
-Eligibility and labels follow the supplied Infinite Flight 26.4 quick-command reference (18 October 2026), for commands implemented in this simulator. Landing clearances, vectors, generic Unable/Roger and miscellaneous options without shortcut text do not become shortcuts. Staff drag-and-taxi routes are pilot actions, not eligible radio messages. Reply suggestions and Resend Last Message remain separate controls.
+Standalone Sweatbox maintains the shared engine. From the frontend root, use
+`npm run sweatbox:engine` to verify and materialize the locked files. Put shared
+engine changes in the standalone checkout and update the pin after committing
+them upstream. The host-specific components are maintained here.
 
-History belongs to the local control-session client, survives aircraft-window/frequency changes and reconnects, and starts empty on a new page/session. It is never reconstructed from received messages or saved logs. This HTTP simulator learns once when an outgoing command is accepted; retries of that command do not count again. The first send has count zero, subsequent sends increase its count, and the most-used entries appear first. There is no persistence, expiry, top-N limit or pinning gesture.
-
-Keys are exact shortcut names, shared across aircraft and frequencies. Same-name collisions retain the first command/options and frequency: for example, Cross Runway Send/Expedite, Continue Taxi/Progressive Taxi, and tail-only Pushback variants. The column filters that retained frequency and ground/airborne visibility; Exit runway and speed shortcuts permit both states. The retained airport is also checked because the simulator uses facility names rather than unique server frequency entities. Shortcuts reuse saved runways/approaches/handoffs while recomposing the current callsign and pilot reply context. Filed/vector approach choices remain distinct.
-
+The server owns session state. Clients render and animate from authoritative motion
+updates, and session snapshots preserve aircraft and exercise state across
+reconnects. Each session has a staff control seat and a mentee seat. The Next.js
+app handles browser authentication and CSRF. When `SWEATBOX_RUNTIME_URL` is set,
+the web app can delegate session, scenario and replay operations to the private
+runtime. See [local runtime setup](../../docs/sweatbox-runtime-local.md).
 
 ## Staff quick start
 
-The staff tutorial is an on-screen tour of the actual interface. Five Sessions steps highlight Scenarios, New session, the saved-session list, mentee sharing and Open staff radar. **Continue on radar** opens an available staff radar, or leaves the radar tour ready for the next visit if none is available. Seven radar steps highlight Play/Pause, Traffic, Automatic, the map, aircraft controls, Timeline and the return-to-Sessions link. Targets follow scrolling, resizing and asynchronously loaded session details; missing targets fall back to the relevant panel. Staff can interact with the highlighted controls while the tour is open.
-
-The tour opens automatically on the first visit after verified simulator access. **Skip tour** (or Escape) dismisses it; **Finish tour** completes it. The **Tutorial** button on Sessions and the staff radar reopens that screen's tour at its first step. The mentee view has no staff tour. The guide is nonmodal, with keyboard focus on its heading at each step; background controls remain available.
-
-The completion/skip choice and pending radar continuation are stored in browser localStorage under `atcmh:simulator:staff-tutorial:v1:<accountId>`, separately for each signed-in account. They follow future visits on that browser, not other devices; clearing or blocking storage can make the introduction appear again. No database migration is required. The guide never sends simulator commands or automatically pauses a running exercise; using the actual controls retains their normal behavior.
-
-Aircraft climb at **2000 ft/min** and descend at **1500 ft/min**, without overshooting an assigned level. Scope labels show callsign, current altitude in hundreds of feet, optional assigned altitude and speed in knots; an expected ILS/GPS/Visual approach adds a line such as `GPS - EGPH 06`. Assignment markers use `<` for climb, `>` for descent and `=` for level, based on altitude when the instruction takes effect, and persist through level-off and replays. New aircraft have no assigned altitude until instructed.
-
-Drag vectors follow the pointer freely; every heading instruction rounds to the nearest **10°** when sent or assigned. Pink circles and a bold line mark the aircraft and selected endpoint. Radar range rings and the sector boundary square are hidden. The gray tooltip shows heading/distance (NM), estimated time (minutes at current speed), and endpoint terrain rounded upward to 100 ft; the nearest configured sector fix appears within 2 NM. Terrain lookups use InfiniteTerrain `GET /height?lat=…&lon=…`, debounced and cached in the browser. Failure displays “Terrain unavailable”; this is endpoint ground elevation, not maximum terrain along the path or obstacle clearance. Pending requests alternate the original frequency/button/aircraft color and yellow in discrete phases. Reduced-motion mode keeps steady yellow.
-
-## Approach and Center (local implementation; not deployed)
-
-Radio heading instructions use the shortest actual turn direction and spoken digits, for example `Speedbird 1, turn left heading two three zero`. Pilot readbacks use `Turning left/right heading …, Speedbird 1`, retaining any combined altitude instruction. North is spoken as `three six zero`, while the command retains normalized heading 000. Check-ins use `with you at 4000` below 18000ft and `with you at flight level three five zero` at flight-level altitudes. Manual and automatic check-ins share this wording. Approach requests name the expected I-L-S, G-P-S or visual approach and destination airport, defaulting to I-L-S when none is assigned: `Speedbird 1, requesting I-L-S approach to Edinburgh`.
-
-Both radar modes use airborne traffic, assigned headings, bounded climbs/descents, speed instructions, authored routes, expected approaches and frequency transfers. Airborne turns use a **0.33 radian (approximately 18.9°) maximum bank**, with roll-in and roll-out limited to **6° per exercise second**. Heading rate and turn radius follow the coordinated-turn relationship at the simulator’s modeled airspeed. The current-heading line projects 30 seconds of flight. Center retains cruise speed rather than using circuit phase speeds.
-
-Click an aircraft for **Assign Altitude**, **Hold** (or **Exit Hold, Continue as Filed**), conditional **Clear for Approach** and **Missed Approach**, **Other Message**, **Set Reminder**, **Show Information**, **Set Color**, and **Tag Placement**. Hold opens the turn and altitude choices in the aircraft message panel. An untuned aircraft offers **Send On Guard Warning**; other controller commands remain blocked. Hold an aircraft for 250ms before dragging a vector, release outside its 25-pixel cancellation circle, and choose Send or an altitude. A named flight-plan waypoint within 30 pixels offers Direct To and Direct To + Assign Altitude, retaining its exact coordinates for validation. Approach quick clearances require an altitude choice before sending. Menus wait 100ms before opening, animate over 40ms, and refit at the original tap location. The Yellow, Red, Blue and Green highlights follow the 26.4 palette. Hold and drag a flight label to rotate it without issuing a vector.
-
-Every altitude picker contains 1000–17500 ft in 500-ft steps, then FL180–FL600 in steps of FL10. Choices below airport elevation are disabled; missed-approach choices below current aircraft altitude are disabled. Quick-popup altitude choices send one instruction immediately. Aircraft follow instructions after normal pilot readback: Automatic uses the Session menu’s readback delay; manual Readback acknowledges only, while Readback & assign executes the complete instruction atomically. A stale approach clearance cannot partly apply its heading or altitude.
-
-The strip ATC button and Other Message open a 562-unit panel immediately at the bottom-right safe-area inset. The 141:659 shortcut and message columns use 2-unit and 8-unit margins respectively. Its main area allocates 38 units above the list and 100:69 weighted choice/history rows. Matching replies appear first in the ordinary scrollable message list, using the same full-width 55-unit rows with green text. There is no separate reply section. Learner histories are compact; trainer histories retain their diagnostic metadata. Outside taps dismiss the message panel and are consumed, except inside an associated context menu.
-
-**Request Speed** contains **Maintain speed**, **Approach speed**, **Speed discretion**, **Slowest practical speed**, **Best forward speed**, and **Adjust speed to follow**. Maintain speed offers <=250kts (100–250 every 10kt), >250kts (250–340 every 10kt), and Mach (0.65–0.90 every 0.01). Choosing a speed opens exact (=), minimum (>), and maximum (<) instructions. Exact speeds request increase/decrease, minimum speeds use “or greater”, and maximum speeds use “do not exceed”. Approach speed offers 160 until 4 mile final, 170 until 5 mile final, and 180 until 6 mile final, with spoken digits in radio text. All speed commands take effect after normal readback and persist in session/replay JSON.
-
-Aircraft speed instructions use IAS. The simulator converts IAS to TAS using altitude, temperature and pressure, then adds the wind vector to determine ground speed and track. Mach instructions use the same atmosphere model. When a motion sample is missing, radar tags and aircraft information derive ground speed from these conditions; recorded ground-speed samples, including zero, remain authoritative. Slowest practical uses 135kt, best forward uses 340kt in Approach or 450kt in Center. Discretion returns to automatic speed. Follow adjusts toward the nearest same-frequency, similarly headed radar aircraft ahead (within 20NM, 2NM laterally, and 1000ft), aiming for 3NM spacing; this is simplified training behavior, not collision avoidance. Approach speed releases on the aligned final corridor at the selected threshold distance.
-
-Expect approach offers **ILS Approach**, **GPS Approach**, **Visual Approach**, **Radar Vectors**, **Unable to provide services**, and **Unable (outside of service area)**. The assigned approach type appears first, and its runway appears first within each type; Back remains above these choices. Unassigned choices retain their normal order. ILS/GPS/Visual select a runway and enable Clear for approach once assigned. Expectation alone does not capture a final. Radar Vectors removes approach eligibility; Unable responses grant no clearance.
-
-Cleared traffic captures the configured final corridor and glide path, then follows the selected runway. A Tower transfer completes the controlled radar arrival at the threshold; remaining on the radar position triggers a missed approach there. Transferred aircraft leave the mentee's controlled strips and remain visible to staff. Heading instructions suspend route or approach guidance; altitude-only instructions preserve navigation. Authored routes advance through waypoints and retain heading after the last point; route controls remain available to staff.
-
-Scenario setup includes a versioned training sector with range/boundary, named fixes and per-runway ILS/GPS/Visual definitions. Authors can edit fix positions, final distance, capture width, glide angle and missed heading, seed heading/route/expected approach/check-in, and schedule radar manoeuvres or altitude/capture/missed/transfer/route-complete conditions. Staff have matching flight controls, pilot requests, readback assignment and route editing. Environment and radar state persist in existing scenario/session/replay JSON; no relational migration is required. Existing schema 1/2 Ground & Tower records remain supported.
-
-Default sector fixes and approach corridors are **schematic simulator geometry**, generated from the pinned runway snapshot, not published instrument procedures or real sector/frequency data. Replay displays recorded radar state rather than rerunning guidance. This implementation has not been published or deployed.
-
-### Automatic pilot decisions and staff alerts
-
-Altitude-only readbacks use `Climb and maintain 5000, Speedbird 1` or `Descend and maintain 3000, Speedbird 1`. With Automatic enabled, heading/altitude/speed instructions after an approach clearance receive Unable without assignment; the Approach speed instructions remain available. A missed-approach instruction without an active approach clearance is Unable. These pilot decisions run at the normal readback time, leaving ordinary command menus available for assessment. Automatic off retains explicit manual mentor assignment.
-
-Numeric speed refusals use simplified training envelopes by aircraft type in `aircraftSpeedLimits`, not certified performance data. The A320/737 families use 135–340kt and a Mach ceiling of 0.82; widebody jets use 150–360kt/M0.90, regional jets 125–320kt/M0.82, ATR/Dash 8 90–275kt/M0.60, C150/C152/C172 60–160kt and C182/SR22 70–200kt. Mach uses the existing altitude conversion for the lower bound and the type's Mach ceiling. Minimum/maximum restrictions are refused only when they force an out-of-envelope speed. Unknown types retain manual assumptions rather than borrowing an airliner envelope.
-
-Staff radar scopes flag both active airborne radar aircraft when current horizontal separation is strictly below 3NM AND current vertical separation is strictly below 1000ft. Checks use the latest authoritative session snapshot, without velocity prediction, display extrapolation or a combined 3D distance. Tags show measured values, e.g. `2nm 500ft`, and all conflicting pairs are retained. Cleared approaches and Tower handoffs do not exempt aircraft from separation checks. Replay separation incidents use the same current-position rule. These alerts are absent from the trainee view and Ground & Tower exercises, regardless of Automatic.
-
-Staff terrain alerts use raw InfiniteTerrain elevation at each aircraft position and current altitude to show AGL below 1000ft. Radar departure/arrival states are excluded; cleared GPS/Visual approaches, established ILS approaches and transferred radar vectors on Tower/UNICOM/no frequency are exempt. The browser polls with four requests at most in flight, retries unavailable samples, and discards samples older than 15 seconds or farther than 0.25NM from the aircraft. No airport-elevation fallback substitutes for terrain; unavailable service data is shown explicitly. Vector tooltip elevations still round upward to 100ft. The yellow dashed assigned-heading line has been removed; current velocity projection remains.
-
-With Automatic on, visual clearances are checked at pilot readback using the predicted banked join and final track to the destination runway. Required track is the sum of a 4-degree descent from the current runway-relative height to 1,000 ft and a 3-degree descent from there to ground (2,000 ft requires about 5.49 NM). Equality is accepted; insufficient track produces Unable without assigning the clearance or triggering a missed approach. Unused filed legs and failed looping intercepts are not credited. Visual recovery/final guidance uses the same piecewise height envelope with existing aircraft performance limits. Manual trainer assignment remains available. GPS clearance and ILS localizer establishment retain their existing altitude checks and automatic missed-approach lifecycle. Localizer and clearance-check state survive session JSON and replay; no relational migration is needed.
-
-Visual traffic turns directly from a suitable base onto final. If the aircraft is too close to turn onto final, it makes room and rejoins instead; the join plan survives session reload and path prediction.
-
-Fresh exercises store an offline default for other controllers, with the controlled services and ATIS retained. Explicit facility overrides take priority; Unicom/Traffic remains an uncontrolled handoff. Facility controls, handoff validation, ATIS and map highlights share one activity resolver. Snapshots without the new default retain legacy activity, and explicit scenario/session choices survive restore/reset. Missed approaches from dragged vectors include the selected magnetic heading; staff recovery offers separate heading-and-altitude and altitude-only actions.
-
-ATCMH Sweatbox is a multi-airport training simulator with persistent, server-backed sessions. Old `/simulator` page links redirect to `/sweatbox`, preserving session IDs and query strings. Source paths, API endpoints, storage keys and database identifiers retain their existing names. `/sweatbox/staff` opens the session library; mentees open the direct `/sweatbox/mentee/[id]` link shared from Sessions. Both use the existing website sign-in and require an authorized Dashboard staff role (moderator or mentor), Admin, superadmin, or Sweatbox Tester membership. This applies to both training seats, session links and all session/scenario APIs. A link alone does not grant access; learners without a staff/admin role need Sweatbox Tester membership. All authorized simulator users share the staff scenarios and sessions workspace. Creator names are shown, with immutable account IDs as a fallback. Each session retains one exclusive control seat and one exclusive mentee seat. Public about, attribution and source-download pages remain readable.
-
-## Pilot requests and controller replies
-
-Staff select a request under **Pilot messages**, choose its runway/direction when offered, then press **Send request** (**Send again** after the same transmission). Controller choices below are on the mentee's **Commands** menu. **Readback** acknowledges a movement command; **Readback & assign** also executes it. With **Automatic** enabled, the pilot waits for the configured readback delay and follows valid instructions at readback. A request does not itself grant clearance. **Go Around** is an announcement and starts the pilot's manoeuvre immediately, including with automation off.
-
-The examples use callsign `Easy 201`, runway `24`, direction `north` and published information `BRAVO`. Other runway/direction choices use the same templates.
-
-| Staff request choice | Pilot transmission | Mentee command buttons | Controller transmission | Pilot reply |
-| --- | --- | --- | --- | --- |
-| Request Departure (airborne) → Departure direction | Easy 201, requesting departure to the north | Approve Departure Request → North / East / South / West | Easy 201, departure to the north approved | departure to the north approved, Easy 201 |
-| Go Around | Easy 201, going around | Go Around → Make Right Traffic / Make Left Traffic / Fly Runway Heading | Easy 201, go around, make right traffic runway 24 (or make left traffic / fly runway heading) | go around, make right traffic runway 24, Easy 201 (or corresponding heading/hand) |
-| Request Pushback | Easy 201, ready for pushback with information BRAVO | Pushback Approved → Tail to the North / South / East / West; Hold Position | Easy 201, pushback approved, tail to the north; or Easy 201, hold position | pushback approved, tail to the north, Easy 201; or hold position, Easy 201 |
-| Request Taxi → Include requested runway (optional) | Easy 201, ready to taxi to runway 24 with information BRAVO; or Easy 201, ready to taxi with information BRAVO | Taxi to... → Runway 24 → Send | Easy 201, taxi to runway 24, contact tower when ready | Taxi to runway 24, contact tower when ready, Easy 201 |
-| Request runway crossing | Easy 201, requesting to cross runway 24 | Cross Runway... → Runway 24 → Send; Hold short... / Hold Short → 24 | Easy 201, cross runway 24; or Easy 201, hold short of runway 24 | Crossing runway 24, Easy 201; or Holding short runway 24, Easy 201 |
-| Frequency Change | Easy 201, requesting frequency change | Contact Other Frequency → Contact Edinburgh Ground on 121.75 / Contact Edinburgh Tower on 118.70; Misc. Messages → Stay on frequency | Easy 201, contact Edinburgh Ground on 121.75; or Easy 201, stay on my frequency | Contacting Edinburgh Ground on 121.75, Easy 201; no reply to Stay on frequency |
-| Request Landing | Easy 201, inbound for landing runway 24 | Pattern Instructions → Enter Left Downwind (or another entry) → Runway 24 → Send; then Sequencing... → Number 2–8 → Traffic to Follow is on… if not first; then Cleared to Land / for the Option → Number 1–8 → Cleared to Land → Runway 24 → Send | Easy 201, enter left downwind runway 24; then number 2, traffic to follow is on final if applicable; then wind 240 at 10, number 2, Runway 24, cleared to land | Each instruction read back, followed by Easy 201 |
-| Request the Option | Easy 201 is 5 nautical miles to the north east of EGPH at 1500 feet, inbound for touch and go with information BRAVO | Same entry/sequencing stages as Request Landing; then Cleared to Land / for the Option → Number 1–8 → Cleared for the Option → Runway 24 → Send, or Make Right Traffic / Make Left Traffic → Send | Same entry and optional sequencing; then Easy 201, wind 240 at 10, number 2, Runway 24, cleared for the option (with selected after-option traffic) | Each instruction/traffic read back, followed by Easy 201 |
-| Request Takeoff (on ground, Tower) → Remaining in the pattern (optional) | Easy 201, ready for departure from runway 24 (optionally, remaining in the pattern) | Cleared for Takeoff → Runway 24 → Send / Make Right Traffic / Make Left Traffic | Easy 201, wind 240 at 10, Runway 24, cleared for takeoff (with selected traffic) | Runway 24, cleared for takeoff (with selected traffic), Easy 201; wind is omitted |
-| Request Runway Change | Easy 201, requesting change to runway 06 | Aircraft may receive the appropriate taxi, entry or landing command for Runway 06; contextual Unable rejects the request | Selected command with Runway 06; or Easy 201, Unable | Corresponding command readback; no automatic reply to Unable |
-
-Pushback/taxi/touch-and-go requests read the latest **published** ATIS at execution, including scheduled scenario requests. Draft ATIS edits do not change the reported information. Until an ATIS is published, the request omits the information suffix and the staff UI explains why. Legacy scenario request identifiers/labels remain readable; new scenario events can store a departure direction and taxi runway preference.
-
-New structured **Request Landing** and **Request the Option** transmissions create a mentor-only **Expected replies** checklist: **Pattern Entry → Sequence when not first → Landing/Option Clearance**. It observes transmitted commands in that order on the requested runway, supports entry with combined sequencing, and ignores withdrawn/Unable responses. A new request resets progress; a new circuit expires it. This is an instructor observation aid, not automatic grading or a movement restriction. The trainee sees the pilot transmission and the normal command menu, with no checklist, suggested next command, reordered buttons or workflow-based validation errors. A premature clearance remains possible for the mentor to assess; it does not complete the checklist. Sequencing is based on current traffic for the requested runway. Request identity and circuit are saved with the radio history; no expected-answer list is sent in shared snapshots.
-
-Five unanswered pilot requests have a lime-text shortcut as the first mentee command: **Request Pushback → Pushback Approved**, **Request Runway Change → Unable**, **Request runway crossing → Cross Runway**, **Go Around → Go Around**, and **Request Transition → Approve transition**. The shortcut duplicates the ordinary command and opens the same submenu or sends the same instruction. Every original button stays in its relative position, shifted down by one. Approve transition shares the Respond to Transition altitude menu: 500–10,000 feet in 500-foot steps. The ordinary **Unable** command is available only while a runway-change request is pending; the generic Unable button above every request has been removed. Landing and option have no shortcut. Standby preserves the pending shortcut; an answer removes it. Older radio-only requests and automatic self-go-around announcements are recognized as well.
-
-Staff global/aircraft and mentee general/aircraft message logs open at the latest message and follow new transmissions while at the bottom. Scrolling up with a wheel, keyboard, touch or scrollbar suspends following for that log, preserving the visible message as older history is trimmed. Returning to the bottom resumes following. Each log scrolls independently; new aircraft messages do not scroll the mentee's command menu.
-
-Landing and option permissions last one circuit. Touchdown, a go-around, circuit wrap, runway reassignment or **Cancel Landing Clearance** removes the permission. A delayed landing command from an earlier circuit cannot be assigned. **Cleared to Land** requires a full stop, even if the aircraft's requested outcome was touch-and-go. **Cleared for the Option** permits the selected full-stop/touch-and-go outcome for this circuit only. Its Send, Make Right Traffic and Make Left Traffic choices remain available for either landing intention. Selecting traffic opens a separate Send step; selecting the runway or traffic direction does not transmit. A runway-heading go-around climbs straight ahead until another manoeuvre is assigned; left/right replies resume the selected circuit after climbing.
-
-With automation on, crossing the final threshold without either permission starts a go-around and sends `Easy 201, going around` once through the normal unread/log/audio pipeline. With automation off, the aircraft continues its current action without a generated announcement. Movement prediction uses the same choice but cannot transmit radio messages. **Frequency Change Approved** produces `Frequency change approved, good day, Easy 201` on the original frequency before release. Manual staff can use **Readback** or **Readback & assign**, as for other instructions. Contact instructions produce the `Contacting …` reply; **Stay on frequency** remains silent.
-
-## Setup and sessions
-
-Controller radio messages include Say Intentions, Standby, Correction, Standby and Disregard last message. They do not assign movement or fabricate automatic pilot replies; staff can supply intentions through Other pilot response. Correction, Standby withdraws the latest pending instruction, while Disregard withdraws the immediately preceding controller transmission to that aircraft on the selected channel. Withdrawal cancels queued assignment/readback and preserves already completed movement. Both correction choices can be sent when there is no previous instruction. Unable is hidden when its pilot-reply context is unavailable, and replies to older pilot requests may still transmit and execute a new instruction. The mentee's Unable command rejects a pending runway-change request. Staff can still send a pilot Unable reply rejecting a clearance. Hold-short choices show both runway ends (24 and 06 at EGPH).
-
-Set `SIMULATOR_ENABLED=true` in the frontend environment and retain the normal central authentication, CSRF and `MYSQL_*` configuration. The feature is disabled by default. For MariaDB, apply [the simulator schema](../../sql/schema.sql) to the existing `atcmh_lms` database before enabling the feature. Back up the affected tables before upgrading an existing installation. The frontend database account needs SELECT, INSERT, UPDATE and DELETE on `simulator_sessions`. The simulator engine runs in the frontend service. The legal-risk remediation also changes backend consent metadata. Release both policy documents and the matching registry together.
-
-Start a named session in the library and share its unique mentee URL. Staff and mentee can use different signed-in accounts, browsers and devices on the same deployed origin. The full UUID in the URL identifies the session; the short EGPH code is a display label. Any authorized simulator user with an unassigned mentee link can claim its mentee seat. Any authorized simulator user can claim a free staff seat or end a session. Another staff member cannot end, finish or restart it while its control seat is occupied.
-
-Each session permits one control page and one mentee page. Atomic database row locks prevent competing seat claims across processes. A second page receives an explicit occupied-seat error. Closing a page releases its seat; a crashed or disconnected page releases it after the 15-second lease expires. Reconnection renews the same page token. Closing all pages keeps the session until the inactivity retention period. Continue restores the saved scenario; **End session** removes the live snapshot and invalidates its link, while saved attempt history remains. Reset affects only the selected scenario. An optional import creates an editable scenario from the older browser exercise; publish it before creating a session.
-
-The server validates and orders commands, deduplicates retries, advances the deterministic engine and saves snapshots transactionally. Both roles receive streamed updates every 200 ms and render smooth motion between authoritative frames. Staff disconnection does not pause the exercise while a mentee remains connected. With all pages closed, the saved exercise resumes without replaying offline time. Only an explicit staff Pause hides the mentee’s entire display behind the gray pause screen. Streams recheck authentication every minute.
-
-For local development, run `npm run dev` against the configured remote development services. No persistent local database or Docker application container is required. The session API is under `/api/simulator/sessions`; mutations use the existing central-session CSRF token.
-
-Account-persistent automation uses `simulator_staff_preferences`, keyed by the central staff account. The frontend database account needs SELECT, INSERT and UPDATE on this table. Preference writes and exercise updates commit atomically through the existing authenticated command endpoint. Ending sessions does not delete the account preference.
-
-The schema includes nullable creator-name snapshots and shared-list indexes for sessions, scenarios and assignments. For a legacy installation with missing creator names, the schema file includes an optional backfill that uses existing Discord names first, then the same account's active IFC name. Historical assignment tables support stored-record recovery and explicit learner erasure.
-
-## Scenarios
-
-The aircraft inspector uses Setup, Intentions and Routes tabs. Setup keeps identity, frequency, spawn timing and gate/airborne placement together; Advanced initial state contains behavior, speed and altitude. Intentions includes traffic-pattern/phase-speed settings or radar navigation. Routes contains taxi and flight-plan tools. The aircraft header, tabs and Remove action stay visible while each panel scrolls. Arrow keys, Home and End navigate tabs. Switching tabs preserves edits and ends scope placement mode.
-
-Selecting a ground aircraft in the editor shows blue dots at mapped gate nose positions. Drag its aircraft icon onto a dot to snap it to that gate, or click/keyboard-activate a dot or use the Gate selector. Release away from the dots or press Escape to cancel. Relocating to another gate updates its parked position and heading and clears its old taxi route. Airborne aircraft and running rehearsals do not use gate placement.
-
-Scenario authoring uses a nullable private runtime column on `simulator_sessions` and the scenario and revision tables in the simulator schema. The frontend account needs SELECT, INSERT and UPDATE on the scenario and revision tables in addition to its session permissions.
-
-Staff reach **Scenarios** and **Replays** from the simulator session library. `/sweatbox/scenarios/new` opens the unified-scope editor. Assignments pages, assignment APIs, learner binding, due dates, attempt allowances, exercise briefings and browser-saved exercise imports have been removed. Authoring, publishing and attempt management require authorized simulator access and are shared across the staff workspace. Creator attribution is never reassigned by edits, publication or staff handoff. All mutations retain the existing origin and CSRF checks.
-
-The editor supports initial and scheduled traffic, mapped parking stands, map placement, runway thresholds, drag-and-taxi routes along mapped taxiways with reviewed hold points, and separate display-only flight plans built from navigation data. Inspect the stand endpoint and aircraft heading before publishing: the OSM parking centerlines do not identify the parked nose. **Save as scenario** on a live control page captures positions/settings without messages, unread counts or trails. It creates an independent draft, leaving the live exercise unchanged.
-
-Events can run at an exercise time, after a latched condition and delay, or on instructor release. Conditions include reaching a hold point/location, tuning a frequency, entering a pattern leg and completing another event. Actions include spawning/removing traffic, sending a catalog pilot request/custom transmission, applying a staff manoeuvre and displaying a private instructor note. An event's ordered actions commit together; an invalid action blocks the entire event with a visible reason. Staff may retry or skip it. Same-time events follow the authored list order. Requests arrive unread through the existing radio/log pipeline; Go Around starts its announced manoeuvre, while other requests do not execute aircraft instructions; staff still choose Readback, Readback & assign or Unable.
-
-**Test** rehearses the current draft locally without database writes. **Publish** creates an immutable numbered revision; later draft edits never alter existing sessions or attempts. The test panel can launch the latest published revision as a full shared session for controller/readback testing. Each attempt creates new aircraft identifiers and resets messages, event outcomes and exercise time.
-
-Sessions launch a selected published revision and accept authorized mentees through their session link or code. Each exercise has one control seat and one mentee seat. There is no per-mentee assignment or attempt allowance.
-
-The authoritative server scheduler advances only on exercise time. Pause freezes events; reload/reconnection preserves their persisted outcomes and does not replay them. Closing all pages stops offline catch-up. Future traffic definitions, event actions and instructor notes remain server-private; mentees receive live traffic and messages. The staff Timeline drawer shows event states and manual controls.
-
-Delayed updates recover all elapsed movement while a participant's 15-second connection lease remains valid. Recovery uses the ordinary 200 ms stream cadence, applying scenario events and automatic readbacks between steps so engine time limits cannot discard movement. An expired lease or a session with no participants resumes at its saved state without advancing the offline interval.
-
-**Restart attempt** archives the current exercise/events, starts a new attempt and restores the pinned revision at 00:00 with its existing seats. Stale/repeated lifecycle requests cannot affect the new attempt. **Finish attempt** freezes the exercise and saves its snapshot, event results and optional mentee feedback. Ending a session archives any active attempt before deleting the live session/link; published revisions and attempt history remain. Assessment is manual: finishing an event list does not award a pass, and this milestone has no automatic grading, replay viewer or notification delivery.
-
-## Radio audio
-
-Radio speech defaults to George at 1×, with subsequent choices remembered for the account and role in this browser. All tabs, including mentees, use a local English device voice immediately on service failure/429 or after three seconds without Pocket playback. Online device voices are excluded. Autoplay denial waits for an ordinary interaction; an interrupted Pocket transmission is not replayed from the beginning. Calls retain their order and half-second gap. At most one background preparation runs per tab. Browser draft/readback speculation, ATIS preparation on join and server join warming are disabled. Shared speech CPU controls and benchmarks are maintained in `../Simulator/docs/shared-speech.md`.
-
-Both views have one radio audio button. Its menu holds a Sound switch, volume, a crash alert sound switch (the visual alert always shows) and a Voice page. Mentors with more than one controller position also choose which position to hear there; the Hear buttons in Controller positions stay in sync. Mentees always hear every frequency they work, whichever tab is open. Playback defaults on; the explicit on/off choice is remembered in browser local storage per account and role. Voice selection, speed and volume remain per tab. A playback failure does not overwrite the saved choice. If the browser blocks autoplay, the button shows Tap to start audio and the next click or key press in the simulator retries the queued transmission without muting audio or requiring an off/on toggle. Both roles hear new Ground and Tower transmissions regardless of the selected frequency. Published ATIS changes automatically queue the full published text. Switching frequencies, new messages and manual replays preserve the current transmission and queue. Repeated snapshots, initial history and reconnection history do not replay old messages or ATIS. Muting, reset, disconnect and leaving the page stop pending speech. Pausing keeps radio audio active for both roles while freezing scheduled transmissions and automatic readbacks. Enabling audio again starts with new transmissions.
-
-Mentee frequencies count aircraft with an unanswered pilot request on that channel. The frequency selector and strip Commands backgrounds pulse #FFF600 yellow until a substantive controller response. The aircraft icon itself pulses between its normal color and #FFF600 without a flashing background. Opening a log does not clear request attention; Standby retains it. Reduced-motion preferences use steady #FFF600. Readbacks, assignments and Unable replies to commands remain in the log/audio but never add request counts or attention, including restored snapshots from previous versions. Strips show callsign, runway and aircraft type. Staff controls include a global message log across frequencies and an aircraft log for the selected traffic, including its messages on previous frequencies. These read-only logs do not acknowledge requests.
-
-Voice settings provide sentence voices, speed, volume, Test voice, Replay last message and Stop speaking. The mentee ATIS view can read only the published ATIS. Runway numbers and frequencies use digit-by-digit pronunciation. Voice, rate and volume stay in the current tab; the account/role’s on/off choice is remembered in this browser.
-
-Callsign speech reads airline numbers digit by digit (Speedbird 104 becomes "Speedbird one zero four") and registration letters phonetically (N714KG becomes "November seven one four Kilo Golf"). This applies to transmissions and manual replay; message logs retain the original callsigns. Compact airline names such as Speedbird104 and alphanumeric flight suffixes use the same rules. Feet altitudes use cardinal words (4000 becomes "four thousand"); flight levels, runway numbers and frequencies retain their digit pronunciation. Radar check-ins contain only callsign and current altitude. Approach requests display `Speedbird 1, requesting ILS approach at EGPH` and speak the initialism as letters and the airport as Edinburgh.
-
-The player streams Pocket Alba, George and Jane through the authenticated `/api/simulator/pocket-speech` route. Audio plays as framed PCM arrives; a stream interrupted after playback begins is reported instead of replaying the message. Voice speed is applied during Web Audio playback and changes pitch; the optional radio effect is a bandpass filter.
-
-The web server requires server-only `SPEECH_SERVICE_URL` and `SPEECH_SERVICE_TOKEN` settings for the compatible private Pocket service. Both hosts need private connectivity and the same token. Without the service, radio text remains available and voice playback reports an error. Neither setting belongs in browser-visible environment variables. Deployment must preserve the existing stacks and requires verified service configuration.
-
-## Exercise controls
-
-- Select traffic in the staff list to edit callsign, aircraft type, frequency, runway, altitude, pattern, landing outcome, heading or speed. Spawn airborne/ground traffic, reposition it, or remove it. Reset restores the sample exercise after confirmation.
-
-- Staff use the same drag-and-taxi editor as trainees. Press and hold a ground aircraft on the scope and drag it to a taxiway, stand or runway, or use **Plan on scope** in Routes to start a route to the chosen runway. Routing follows connected OSM taxiway/stand centerlines, rejects aircraft too far from that network, excludes the runway protected area and ends at the runway's hold-short point. It does not invent a straight-line shortcut when the snapshot has no connected route. Drag the route's end or the green line to reshape it, tick Hold on any row, then **Start Taxi** (or **Start Pushback** for engine-off traffic) applies it as a pilot action on any frequency, without a radio message or Contact Tower when ready. Taxi stops at each unreleased hold and the route destination; Cross Runway releases the next hold. The scenario editor uses the same editor and **Save Route** stores it as the aircraft's seeded taxi path. Taxi routes and displayed flight plans are separate.
-
-- Flight plans are built from the airport's navigation catalogue rather than drawn. Type a route such as `TLA DCT GOW` (fixes, SIDs, STARs and approaches by name; `PROCEDURE.TRANSITION` picks a transition, otherwise a neighbouring fix naming one, then the first), or search and select waypoints and procedures. Repeated fix names resolve to the one nearest the previous fix. Drag a fix, or use its menu, to reorder, edit or remove it. Live reordering keeps a radar aircraft flying to the fix it was already heading for. A selected aircraft displays its plan in the mentee scope; deselection removes that overlay. Ground and Tower plans do not steer traffic.
-
-- Mentee ATC panels queue supported commands for staff response. **Readback** acknowledges without changing movement; **Readback & assign** acknowledges and executes the stored instruction once; **Unable** declines without executing. Assignment revalidates current frequency, aircraft state and routes. Old snapshots without stored instructions remain readable and can be assigned manually through flight controls.
-
-- **Automatic** applies to all aircraft. Every new session, import and scenario launch starts on, regardless of legacy account defaults. Staff can turn it off for that session; reconnecting, Reset and restarting an attempt preserve that explicit session setting. Set **Readback delay** in the **Session** menu with two selectors from 0 to 10 seconds in 0.1-second steps. Changes save automatically; Reset restores the random 2.0–2.5 second wait. A valid instruction takes effect at readback, and a newer transmission to that aircraft supersedes any unread instruction. Pause freezes the wait and disabling Automatic cancels it. Enabling also queues existing pending instructions. Invalid assignments receive Unable with the reason; manual retunes cancel automatic assignment of the old-frequency command. Replies are logged and spoken without becoming requests. Automatic also drives the intention-based requests described below.
-
-- Pushback approvals with a cardinal tail direction use the same queue/readback flow. Assignment reverses the parked aircraft at up to 3 KT onto the mapped taxiway behind its nose, then turns the tail along that centerline in the requested direction and stops. An aircraft without a reachable mapped taxiway behind it cannot assign pushback; check its stand position and orientation. This is simple training motion, not a model of individual stand pushback procedures.
-
-- Final supported command choices send immediately from the message list, without a second confirmation panel. Invalid choices show their validation reason and remain disabled. Unread pilot messages belong to their original frequency and retain read state across transfers; an open extended panel marks new messages on that frequency read. Both frequency logs include all transmissions, with the other frequency in gray. Off-frequency aircraft symbols remain visible, but their tags appear only while selected.
-
-- The staff view uses one unified radar with Ground and Tower traffic visible together, a traffic roster and a contextual bottom dock. It has no frequency tabs or ATIS editor. Choose Pilot messages, Flight controls, Routes & position or Aircraft details for the selected aircraft. Runway-specific pilot requests include a separate requested-runway selector and preview; sending a request does not change the aircraft’s assigned runway.
-
-- Crossing, hold-short, takeoff, lineup and landing/option runway lists put the strip runway first, directly below Back. Pattern-entry and taxi destination lists retain their normal order. Open submenus follow updated assignments.
-- Takeoff clearances can be sent before a pilot request or runway placement. Readback & assign calculates an A* ground route, taxis onto the runway at the assigned entry, aligns with its centerline, then accelerates to rotation. Intersection departures retain their entry through lineup, takeoff and reload. Entries with insufficient remaining distance under the simulator acceleration model are rejected without back-taxiing. Invalid unmapped ground routes still require staff repositioning before assignment. Make Right/Left Traffic sets the departure pattern; option clearances apply their requested hand after the touch-and-go, preserving the current circuit until touchdown.
-
-- Tower Sequencing provides numbers 2–8 and source-defined follow-traffic legs. Option/landing clearances include numbers 1–8; pattern entries support sequencing. Sequence commands resolve the valid preceding aircraft on the same runway. Pattern traffic extends downwind and adjusts base/final speed to follow it; general conflict avoidance remains outside this prototype.
-
-- The selected staff aircraft shows its projected movement in gold, active circuit in blue, and the opposite circuit dotted. Frequency is always available beside the selected callsign. Both roles animate the same kinematics at display frame rate between compact authoritative motion updates; message history is shared only when it changes.
-
-- Unsupported operational choices remain browsable with an explanation and no enabled Send action. Report User is omitted; guard warnings are exercise transmissions without automatic retuning or external actions. Procedure routes, fixes, airspace and winds aloft are visual demonstrations, not navigational data.
-
-- ATIS edits remain drafts until Publish. Selected ATIS tiles use white borders; unselected borders are gray. Runway text color represents wind independently of selection: green headwind, amber when crosswind dominates, red tailwind. Other tile text remains neutral. Procedure selection previews all overlays only while the menu is open with no selection; selected overlays persist after closing. Opacity affects procedures alone.
-
-The pure engine in `engine.ts` uses fixed simulation steps, gradual turns/speed changes, a continuous five-leg pattern with turn anticipation and runway-centerline final interception, plus simple runway rollout. Ground steering in `ground-movement.ts` anticipates turns without snapping aircraft to corners. Taxi and lineup traffic slow or stop behind traffic on their upcoming route with a .045 NM (about 83 m) minimum gap, and resume when it clears. Spacing is independent of frequency and roster order, and shares the same rules with display prediction. Controller holds remain explicit. Defaults are centralized in `model.ts` (1,500 ft AGL, 15 KT taxi, 3 NM pattern width). The default circuit establishes final about 4.5 NM from the threshold; its base corner includes the turn radius so aircraft do not finish joining almost a mile closer in. Heading overrides suspend pattern navigation. A runway change preserves position, pattern leg/hand and heading overrides. Crossing and merging routes reserve a deterministic winner until it clears the shared corridor, preventing mutual taxi waits. Same-route queues keep their following gap. Give way assigns a named priority aircraft; opposing traffic uses a mapped alternate when available and otherwise remains separated. Airborne collision avoidance and realistic aircraft performance remain outside this prototype.
-
-Airborne speed targets are IAS: 250 kt Inbound outside/leaving the pattern, 220 kt on upwind/crosswind/downwind (210–230 kt), 180 kt on base (180–200 kt), 180 kt outside 4.5 NM final, 160 kt at or inside 4.5 NM final (140–180 kt), and Vref 135 kt at or inside 2 NM. Takeoff and go-around use the combined upwind/crosswind/downwind phase. The engine ramps at 3 kt/s instead of changing speed instantly. The trainer's Airspeed ribbon and each scenario aircraft's Phase speeds settings accept a fixed positive whole IAS target per phase. Blank fields persist as null and restore that phase's automatic defaults. Fixed phase targets also provide their own sequencing speed floor; other phases remain automatic. Scenario revisions retain the optional `speedTargets` map for initial and scheduled traffic, and each session receives its own copy.
-
-A trainer speed maneuver sets the optional `speedMode` to `manual`, retaining the global requested target across leg changes. Selecting Auto/Semi-auto resumes the configured phase profile without discarding its settings. Editing a phase also resumes the profile. Older snapshots and scenario seeds without these fields use automatic speeds; existing authored speed maneuvers still select manual mode. Ground movement retains taxi/rollout speeds. These are simplified training kinematics: the IAS number also drives map motion without a separate TAS, wind or atmospheric model.
-
-## VOR compass surrounds
-
-The Navaids layer draws white compass rings around VOR-family aids, with a full magnetic-north spoke and 35 short inward ticks at ten-degree intervals. Optional `slavedVariation` from InfiniteHorizon's stored station record rotates the ticks to true map coordinates; missing variation uses true north as a display fallback. Ring size follows ground distance and the existing Navaids control; selected flight-plan triangles remain visible when the layer is hidden. `navigation-roses.ts` reconstructs IF's observed ring/tick appearance with its native `#FBFBFB` colour and two-pixel stroke. The nominal 10 NM radius and 1 NM ticks are documented trainer geometry because IF's original aviation tiles are unavailable locally. They are not reception ranges or navigational distance references. Release the updated InfiniteHorizon exporter with the scope changes; no schema migration is required.
-
-## Sources and licensing
-
-`data/egph.json` is an offline snapshot imported **2026-10-09**:
-
-- OpenStreetMap runway, taxiway, apron, parking and building geometry: [OSM API extract](https://api.openstreetmap.org/api/0.6/map?bbox=-3.405,55.935,-3.335,55.968). © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licensed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The bundled derived geometry retains source way IDs and can be redistributed under ODbL.
-
-- Supporting airport elevation/location and runway endpoints/headings: [OurAirports airports.csv](https://davidmegginson.github.io/ourairports-data/airports.csv) and [runways.csv](https://davidmegginson.github.io/ourairports-data/runways.csv), public-domain data.
-
-- Reimport downloaded XML and CSV inputs using `python scripts/import-simulator-data.py map.osm airports.csv runways.csv`. The script performs no network requests, records the import date, and projects coordinates into nautical miles about the airport origin.
-
-- Frequencies are the supplied prototype configuration: Ground 121.75, Tower 118.70, ATIS 131.35. Fixed sample weather is bundled. No map or weather service is contacted during an exercise.
-
-- English menu labels/order and strip/context behavior were inspected in the supplied local Infinite Flight **26.4** `MapControl`, `ATCFlightProgressStripControl`, `ATCMessageManager`, and Ground/Tower/Pattern/Misc message definitions. This records historical reference exposure, not permission or a clean-room claim. The 2026-10-10 remediation replaces the presentation/catalogue; see `../../docs/simulator-sources.md` for unresolved provenance and future source rules.
-
-- Fira Sans and B612 Mono are bundled in `public/simulator/fonts` with their SIL Open Font License files. Map geometry is drawn on canvas; Phosphor supplies UI icons.
-
-## Verification
-
-The selected aircraft's remaining taxi route appears as a green line in the mentor view. The mentee's issued route retains its full assigned geometry as the aircraft moves, holds and reaches the destination; taxi progress never trims that display. Draft and issued paths use a 2 CSS-pixel colored stroke with a 4 CSS-pixel black backing. Drag a segment to insert a waypoint at release, or drag an existing waypoint to move it; only the active waypoint marker is shown. Edits preserve taxi progress, hold-short flags and automatic tower handover, including queued runway exit routes. Reached hold points cannot be moved away from the stopped aircraft. Route changes during a drag are rejected so an old edit cannot replace a new clearance. Only the current staff seat can edit routes.
-
-Additional Tower controls support line up and wait (both runway ends), cardinal-direction departure approval, runway exits and transitions. Line up and wait uses the departure entry route, aligns at the mapped runway entry and remains stopped until a separate takeoff instruction is assigned. Existing saved lineups without the optional wait flag retain their takeoff behavior.
-
-Full-stop arrivals automatically take the first mapped exit reachable after braking: 15 KT for ordinary connectors, 35 KT for forward high-speed connectors. The map has no speed tags, so a connector is treated as high-speed when its departure geometry is within 60° of runway travel; reverse use is ordinary. Selection follows joined taxiway pieces, respects an assigned exit side, and keeps the aircraft on the runway until the connector entry. Unavailable assigned exits produce Unable. Expedite/traffic variants change radio wording only. Touch-and-go traffic continues into takeoff.
-
-With Automatic enabled, once clear (0.06 NM from the runway centerline), a full-stop arrival without an assigned exit command requests frequency change on Tower, then requests parking after Contact Ground. An assigned exit-runway command or Tower Taxi to Parking command retains the exit route, tunes Ground once clear, and requests taxi to parking directly. Turning Automatic off suppresses these generated requests and retunes. Pausing freezes them, save/reload preserves pending work, and rendering predictions never retune or send messages. Ground's Taxi to Parking clearance plans a protected route to a reachable mapped stand, respecting occupied destinations and the staff parking intention.
-
-Transition minimums are offered from 500 to 10,000 feet MSL in 500-foot steps. Assignment leaves the landing circuit, cancels landing clearance and continues on the present heading, climbing to the minimum if needed without descending from a higher altitude. Staff controls the crossing track and the timing of the clearance so the aircraft reaches the minimum before overflying the airport. Departure approval turns airborne traffic onto the selected cardinal heading at its current altitude. These clearances use the existing readback/assignment workflow; all Misc messages are radio-only, have no automatic readback and do not change movement. Contact Other Frequency omits the aircraft's tuned channel.
-
-Run from `Frontend`:
+1. Open `/sweatbox/staff` with a simulator-enabled staff account. **Tutorial**
+   opens the guided tour on the Sessions screen and in the staff radar.
+2. Choose **New session**, or open **Scenarios** to build and launch a reusable
+   exercise. Set the airport, controller position, runways, weather and traffic
+   suited to the exercise. Scenarios can include scheduled aircraft and events.
+3. Open the staff radar and share the session's mentee link as needed. The mentee
+   signs in separately and works from their own controller view.
+4. Press **Play**. Use **Traffic** or the map to select an aircraft. The aircraft
+   controls cover pilot messages, flight controls, routes, position and details.
+5. Use **Automatic** to let pilots read back supported instructions and issue
+   configured requests. In manual mode, use **Readback & assign** to apply a
+   pending instruction or **Unable** to decline it. Use **Pause** to stop
+   simulation time and **Timeline** to review the exercise.
+6. End the live session when the exercise is complete. Open saved attempts and
+   replays from the workspace for review.
+
+For local setup, enable `SIMULATOR_ENABLED` and use the normal ATCMH sign-in and
+CSRF configuration. Follow the runtime guide for a disposable smoke-test setup.
+
+## Scope and controls
+
+- Ground and Tower exercises cover taxi, runway operations, traffic patterns
+  and handoffs. Approach and Center exercises cover radar vectors, altitude and
+  speed assignments, routes, approaches and frequency transfers.
+- Staff can see traffic across frequencies and intervene through the aircraft
+  controls. The mentee uses the simulated controller menus, strips and radio log.
+- Use the map controls to pan and zoom. **Fixes**, **Navaids**, **Airspaces**,
+  **Taxiways**, **Approaches** and **Uncontrolled Airports** manage reference
+  layers. **Aircraft Trails**, **Only Trails On Frequency**, **Hide Traffic**
+  and the altitude filters manage traffic display.
+- Airport information exposes procedure overlays. **Clear All Procedures**
+  clears those overlays while preserving the aircraft's flight plans.
+- **Winds Aloft** shows forecast information. Exercise weather is configured
+  separately. Map and procedure data are for simulation and training.
+- Radar labels show the callsign, altitude, speed and relevant controller
+  assignments. The staff view also shows active pilot guidance targets.
+- Controller heading instructions and vector labels use magnetic headings.
+  A heading-only radio vector requires an accepted altitude assignment. Include
+  an altitude with the vector when the aircraft has no accepted assignment.
+- With Automatic on, eligible instructions take effect after readback and
+  validation. Staff can adjust the readback delay in the **Session** menu.
+  Radio logs keep messages in their original frequency context.
+
+## Magnetic variation
+
+Scope headings and controller instructions use magnetic north. Aircraft state,
+runway geometry, route coordinates and replay headings use true north internally.
+Convert at input and display boundaries. Stored snapshots already contain true
+headings.
+
+The generated `data/magnetic-variation.json` table uses WMM-2025 at each bundled
+airport's origin and elevation, with the model date pinned in the generator.
+Variation is east-positive, so `true = magnetic + variation`. After adding an
+airport or changing its origin or elevation, regenerate and verify the table
+from the frontend root.
 
 ```text
-
-node --import tsx --test src/simulator/*.test.ts src/platform/auth/login-routing.test.ts
-
-npx tsc --noEmit --incremental false
-
-npx eslint src/simulator src/app/simulator src/platform/auth/login-routing.ts src/platform/auth/login-routing.test.ts
-
-npm run build
-
+npm run data:magnetic
+node scripts/generate-magnetic-variation.mjs --check
 ```
 
-Tests cover simulation validation, taxi holds/crossings, pattern transitions and extensions, overrides/runway changes, landings/touch-and-go, strips/unread/readback deduplication, ATIS/procedure rules and shared session initialization, persistence, reconnection, exclusive seats, authorization and isolation. Scenario tests additionally cover boundary scheduling, conditions, atomic event batches, retries, private role payloads, immutable revisions, optimistic saves, removed-route rejection, unrestricted mentee links, legacy snapshot compatibility, archive/restart/finish and rollback. Browser verification uses isolated identities and in-memory fixtures; SQL lifecycle tests use a transactional test double. The migration and real-database behavior must be verified against the intended remote database before release. Approach and Center are available in the local implementation described above. Existing deployment evidence is recorded in the project AGENTS.md.
-
-### Sequencing and radar history
-
-- Staff sees all pending controller messages but may answer only the latest. Readback, Readback & assign or Unable consumes that pending batch; older commands remain in the log and cannot be assigned afterward.
-- Sequence commands (including a pattern entry with sequencing) identify the actual preceding aircraft by runway, number and announced leg. A numbered landing clearance does not assign a follow target. Number 1 needs no sequence. Final is shared by left/right patterns.
-- Valid arrival sequences steer pattern traffic: downwind extends until the predecessor is on base/final and the predicted arrival leaves at least 45 seconds or 1 NM at the predecessor's speed. The extended base/final geometry persists for the circuit; automatic speed reductions respect the active IAS segment's minimum (never below 135 kt Vref). Manual speed overrides retain the legacy 80 kt spacing floor. Manual extensions and heading overrides take precedence. The follow-aircraft highlight is shown only on the staff scope. This is pattern sequencing, not general conflict avoidance or a guarantee for deliberately unsafe placements/overrides.
-- Staff path previews and smooth radar prediction use the same predecessor-aware kinematics. Reloads retain the extended geometry; new circuits restore normal pattern dimensions and require a fresh sequence.
-- Selecting an aircraft on the staff radar circles its valid follow target in white. The saved session frame determines the follow target, while motion prediction only supplies its smooth display position; a predicted circuit change cannot hide the ring early. Sequence text is absent from strips/roster; the selected staff controls show follow status. Runway changes, removal/departure, go-arounds and completed circuits expire affected follow links. A new circuit requires a fresh sequence when traffic is ahead. A stale link never silently retargets another aircraft.
-- Gray dotted history stores timestamps in exercise seconds and retains only 30 seconds. A separate light-gray straight line points along the aircraft's current heading, with a length of 30 seconds at current ground speed (derived from altitude and session weather before a ground-speed sample exists). Wind drift, turns, flight plans, authored routes and the staff maneuver preview do not change its direction. Both durations are centralized in DEFAULTS.radarSeconds; untimed legacy trail samples are discarded on reload.
-
-## Legal-risk remediation (local, 2026-10-10)
-
-The product is ATCMH Sweatbox, with an independent task-based command form and typed radio previews. Existing schema-1 scenario revisions and messages are not rewritten. Pilot requests now use stable requestId values; exact legacy labels remain readable. Taxi destination is optional for old snapshots. All 12 supported mentee instruction types and existing instructor controls remain available. No real-named invented SID/STAR/fix overlay remains: selected instructor waypoints and explicitly schematic final guides are retained. Legacy ATIS references remain readable. Fixed simulated wind/visibility/QNH share one source.
-
-About and source downloads are at `/sweatbox/about`. The map download route serves the JSON imported by the engine, and public font/icon/data notices remain available. Speech defaults to local English voices; explicit per-tab permission and voice selection are both needed for online speech. Text training remains available without speech.
-
-Retention maintenance and dry-run/learner erasure are documented in `../../docs/simulator-retention.md`. The 2026-10-11 release deploys the daily maintenance service; its first run found no expired records. Policy documents and backend registry versions/hashes were released together; canonical LF hashes are recorded in `../../docs/simulator-policy-receipt.json`. External backup rotation remains an operator responsibility.
-
-### Scenario-based session setup
-
-Staff create sessions only from a published scenario revision, through New session or Create session in the scenario library. Creation opens session details with the mentee link, without claiming the staff seat. An optional mentee account ID restricts that session to the named learner. Share the mentee link manually, open the staff radar, and press Play when ready. No invitation is sent automatically. Each creation copies the published revision into an independent paused session; draft edits do not change existing sessions. Direct blank/imported session creation is rejected by the collection API.
-
-Scenario ground traffic spawns parked at mapped OSM gates. Authors choose the gate; airborne traffic retains free position, heading and altitude controls. Legacy surface seeds without a gate ID resolve to the nearest mapped gate on creation. Both initial and scheduled spawns use this rule, without rewriting saved source definitions. Taxi routes and subsequent manoeuvres remain available.
-
-Both radar roles display red approach cones by default: 11 NM outward from each runway threshold, with the base 0.5 NM either side of the centreline. Scope options can hide the cones. These are schematic training guides, not published instrument procedures.
-
-## Session participants and permanent replays (deployed, 2026-10-11)
-
-The Sessions list shows the active staff and mentee names, falling back to their immutable account IDs. Expired leases no longer show a connected participant. Server authorization uses the central Discord display name, the same account’s active verified IFC name, or the verified dashboard username for new seat claims.
-
-The simulator schema defines independent recording headers, delta frames, compact replay chunks and position feedback. Recordings survive deletion of the live session and have no automatic expiry. The frontend and daily maintenance use the same image. The project AGENTS.md records the original replay deployment and its lifecycle and permission checks.
-
-Open **Replays** in the simulator navigation (`/sweatbox/replays`). Finishing an attempt, restarting, ending or expiring a session closes its recording and makes it available here; leaving a page keeps it live under Sessions. New sessions record compact aircraft state approximately once per exercise second and immediately on commands, radio/ATIS changes and finish. Playback interpolates position and heading between movement samples, with play/pause, seek and speed controls; it does not rerun the live movement engine or submit commands. It includes radio text, ATIS, historical participants and instructor feedback; no microphone/audio files, seat tokens or instructor-only notes are recorded. Messages trimmed from the live log remain in earlier replay frames. Recording and live-state writes share a database transaction: a failed archive cannot silently discard a command or close a session.
-
-Selecting an aircraft in replay does not show the yellow future-path prediction, circuit outlines or their projected-path legend. Recorded history, the normal heading indicator and saved taxi routes remain available; the live staff radar retains its prediction overlays.
-
-Each restarted scenario attempt gets its own recording. Free-practice resets close the previous segment. Existing sessions start a labelled partial recording at their next interaction. Older completed attempts are visible as final snapshots or summary-only records when full details were previously deleted; past movement that was never recorded cannot be recovered. The library and reader use authorized simulator staff APIs, with paginated lists/frame reads and no shared caching. Explicit verified learner erasure remains available; permanent retention means no routine age-based deletion.
-
-## Intentions and Automatic requests (1.8.53)
-
-The staff **Intentions** tab and scenario aircraft setup share flight intention (Pattern work / Departure), Landing outcome (Touch and go / Full stop), Taxi intention (Taxi to runway / Taxi to parking, with optional mapped stand), and airborne After transition (Continue transition / Request touch and go overhead, default radius 1 NM). Landing outcome uses the existing aircraft landing setting. A ready-for-departure request changes taxi intention back to runway. Explicit controller instructions override intentions.
-
-**Automatic** replaces the old readback label. Its circled question mark explains readbacks, requests, handoffs, clearance enforcement, pause behavior and intentions. Pushback completion requests taxi using the latest published ATIS. **Contact Edinburgh Tower when ready** defers the handoff until the actual assigned-runway departure hold, then requests departure, adding remaining in the pattern when intended. These transitions send requests once and require controller clearances before movement proceeds.
-
-Scenario authors can choose **Request Transition at Start**, assign a transition altitude, or configure an **Overhead** condition with a radius. The transition overhead intention requires transition approval and Automatic, and requests inbound for the option once inside that radius. It does not grant pattern entry, sequencing or landing clearance, and adds no arrival shortcut for the mentee.
-
-| Staff request / situation | Pilot transmission | Mentee command buttons | Controller transmission | Pilot readback |
-| --- | --- | --- | --- | --- |
-| Request Taxi to Parking | Easy 201, requesting taxi to parking | Taxi to... → Parking | Easy 201, taxi to Parking, at your discretion | Taxi to parking, Easy 201. |
-| Request Transition | Easy 201 is 5 miles to the north east of Edinburgh at 1500 feet, requesting transition | Green Approve transition → 500ft … 10000ft; original Respond to Transition has the same choices | Easy 201, Transition approved at or above 1500 feet | Transition approved at or above 1500 feet, Easy 201 |
-| Ground traffic needs priority | Staff may send an ordinary pilot message | Give way to... → Aircraft exiting runway / Aircraft on your left / Aircraft on your right / Aircraft ahead → callsign | Easy 201, give way to United 4 on your left | Giving way to United 4 on my left, Easy 201 |
-| At departure hold after deferred Tower contact | Ready-for-departure request for the assigned taxi runway, optionally remaining in the pattern | Existing takeoff and traffic commands | Existing clearance phraseology | Existing clearance readback |
-| Full-stop exit without an assigned exit command | Frequency change request; then parking request after Contact Ground | Contact Other Frequency → Contact Edinburgh Ground on 121.75; then Taxi to... → Parking | Existing contact and taxi phraseology | Contacting Edinburgh Ground on 121.75, Easy 201; then parking readback |
-
-The live transition report uses the aircraft's current distance, compass sector and altitude. Parking clearance plans a mapped route; a request alone never moves the aircraft. Give way releases after the named aircraft clears the conflict while retaining independent controller holds. New intentions and pending work live in existing JSON snapshots; this release needs no database migration. Saved older sessions and scenario revisions remain readable.
-
-
-## Taxi waypoint steering
-
-Ground steering limits speed and travel at every waypoint, including intermediate mapped junctions. Aircraft slow for close turns and stop translating when the next target is behind them, retaining the bounded turn rate, traffic spacing and hold-short behavior. Regression coverage traverses all 172 reachable EGPH stand/S/G routes to both runway holds and checks that no waypoint causes a full orbit or teleport.
-
-
-## Airport and frequency setup
-
-New scenarios choose EGPH, EGLL, KBHM, CYUL, ROAH, KDAL or SBBR and one training mode: **Ground & Tower**, **Approach**, or **Center**. Ground and Tower remain grouped, with their existing handoffs and ancillary ATIS. Radar exercises open on their selected Approach or Center position plus ATIS. Airport and mode lock when traffic or events exist; create an empty scenario to change them.
-
-`airports.ts` is the airport/station registry. The scenario service group (`EGLL:local`, `EGLL:approach`, or `EGLL:center`) is separate from per-aircraft tuning. Approach and Center use named training channels without fabricated MHz; existing Ground/Tower/ATIS labels remain. Existing Ground/Tower pins remain readable with their original opening frequency.
-
-Schema 2 pins `airport`, `airportDataVersion`, and `trainingStation` in scenario revisions and exercise snapshots. Assignment launch/restart and replay carry the same pin. Schema 1 records without the new metadata resolve to the unchanged EGPH snapshot and Ground opening station, without rewriting stored history. Unknown airports, absent versions, unavailable services, and foreign runway references fail validation. Keep old snapshots in the registry when importing future versions: never replace a pinned dataset in place. The registry retains current and archived versions for airports whose geometry has been corrected.
-
-The six new snapshots were imported on 2026-10-11 from OpenStreetMap map extracts and OurAirports CSVs. All open runway pairs, including L/R/C suffixes, use their actual true-heading geometry. Closed OurAirports rows are excluded. The public About page links each exact derived JSON plus the source bounds, tiled extract URLs, source SHA-256 hashes and transformation notice in `public/simulator/data-notice.json`. For a repeatable offline import:
-
-```text
-python scripts/import-simulator-data.py map.osm airports.csv runways.csv --icao EGLL --source-date 2026-10-11 --output src/simulator/data/egll.json
-```
-
-Imports reject incomplete ways and require mapped taxiways and oriented parking centerlines. Ground spawn choices offer stands connected to a mapped runway hold (EGPH 84, EGLL 299, KBHM 27, CYUL 13, ROAH 13, KDAL 17, SBBR 86). Other mapped stands remain visible on the scope. KBHM includes approximate simulator-created apron connections between mapped stands and the taxiway network; they are not surveyed routes. Other airports use mapped connections; some gate/runway combinations require manual routing. Every runway has at least one tested mapped departure route. EGLL 09L uses its nearest mapped intersection hold; takeoff assignment checks the remaining runway distance. CYUL's detailed routes require up to 600 waypoints; limits are shared by routing, editing and API validation.
-
-Routes annotate intermediate runway crossings and stop for a matching physical runway clearance; clearing a crossing preserves the assigned departure runway. Automatic routing rejects edges protected by two runways simultaneously, so staff cannot assign such a route and must supervise traffic through those areas. Ground spacing and altitude checks use the selected airport elevation, including SBBR at 3,497 ft. These maps and connections are schematic training data; the author should inspect gate nose orientation, routes and clearances during rehearsal.
-
-No relational schema migration is needed: metadata lives in existing JSON fields, with bounded list queries projecting airport/station labels. Existing feature gating and authorization are unchanged. The user-authorized release was deployed as frontend 1.8.57 on 2026-10-11; backend remains 3.8.26. Production verification confirmed all seven exact airport datasets, healthy containers and readable legacy EGPH scenarios. No database migration or production scenario save was performed.
-
-The Join session tab and code/link entry form have been removed. The old `/sweatbox/mentee` entry redirects to Sessions; direct mentee session links still work. Short-code resolution is no longer exposed by the session API. Session codes shown beside titles are reference labels only.
-
-
-## Ground & Tower improvements (2026-10-16, frontend 26.10.7)
-
-Ground and Tower remember separate pan/zoom views in the learner tab, including a visit to ATIS. Recenter affects only the current frequency. KDAL gate 13/15A nose geometry is corrected in a shared placement/parking adapter without modifying pinned map snapshots.
-
-Inbound touch-and-go calls report live distance in nautical miles, eight-point direction, airport ICAO, altitude and published ATIS when available. Runway changes say "requesting change to runway". Taxi-to-runway commands/readbacks include "contact tower when ready" by default; explicit `contactTowerWhenReady: false` preserves a standalone taxi instruction. Automatic handoffs and early Contact Tower assignments report ready once at the departure hold, using the actual assigned runway. Automatic off keeps manual pilot control.
-
-Mentors can send a position report from the current leg, hand, runway and landing outcome, and set all current aircraft to Full stop in one action. Overhead transition requests respect Full stop. These staff-only actions do not grant landing permission. Directed exits say "when able turn left/right, contact ground on the taxiway"; undirected exits say "exit runway when able, contact ground on the taxiway". Expedite/traffic modifiers remain available.
-
-The local-pattern sequence target is 3 NM. Downwind extension considers final IAS/deceleration and predicts the actual base turn before release, avoiding tight final joins and unnecessary extension. Explicit controller extensions and heading overrides retain control. This is a training target; a late final assignment cannot instantly create missing separation.
-
-Approved conflicting pushbacks proceed until physical contact unless explicitly held or given way. A ground collision removes the involved aircraft together, records an authoritative event for both seats and replay, and plays one short local bang when audio is enabled. Reloads/reconnects and duplicate snapshots do not replay historical impacts. A stopped pushback can resume its remaining route; changing the tail direction requires a valid new plan. Ordinary taxi spacing remains in place.
-
-Frontend 26.10.7 includes these improvements. They use existing JSON snapshots and need no database migration.
-
-
-## Banked flight turns
-
-Local circuits and radar vectors/routes/approaches use the same bank-limited flight model. Aircraft roll toward at most 0.33 radians (approximately 18.9°) left or right bank at no more than 6° per exercise second, then anticipate rollout to finish on the assigned heading. A reversed clearance rolls continuously through wings level. Turn rate varies with modeled airspeed; waypoint/circuit anticipation uses the corresponding radius and roll-in distance. Ground steering retains its separate taxi model.
-
-The optional signed `bankAngle` is authoritative motion state and persists through snapshots, prediction, reload and replay interpolation. Older snapshots start wings level. Direct aircraft edits cannot change bank. No relational schema migration is needed. Coordinated-turn rate follows [FAA PHAK chapter 5](https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/phak/07_phak_ch5.pdf).
-
-
-### Infinite Flight command reference alignment
-
-Ground, Tower, Approach and Center menus, send/confirmation steps, controller transmissions and dedicated pilot readbacks follow the supplied 26.4 reference. Tow Approved and the existing Misc. Messages are excluded from this update. Request-dependent replies appear after the corresponding pilot request; STAR commands require an aircraft arrivalProcedure. Nearby facilities and approach choices use the exercise's pinned configuration.
-
-Holds, 360s, back taxi and takeoff restrictions use the training flight engine. Bookmarks persist in session/replay JSON and can be selected in playback. Report User and Voice Message are omitted from all controller menus. Mentor radio controls omit custom pilot messages and Request Pattern Entry. Historical messages, stored pattern-entry requests and previous 500-foot altitude targets remain readable.
-
-
-### Command behavior
-
-Airport-in-sight instructions arm a one-time automatic pilot report when the destination is at most 15 NM away and within 90 degrees either side of the aircraft heading. Automatic must be enabled. The instructor can also transmit the pilot report manually.
-
-Cleared takeoffs use a rolling runway-entry alignment; Line up and Wait still stops. Immediate takeoff, expedited crossings, back taxi and runway exits use faster ground targets while retaining mapped turns, runway holds and traffic spacing. Back taxi follows the selected runway centerline; its Ground handoff occurs only after taking a mapped exit. Back Taxi appears immediately after Line up and Wait for ground traffic on Tower and cannot be transmitted for airborne aircraft; physical assignment still requires a feasible runway route. Progressive taxi also remains sendable when no mapped route exists, with an Unable readback and no movement. Follow Aircraft Ahead reads back normally without changing movement when no usable leader exists. Progressive turns use the next connected taxiway junction, and Follow Aircraft Ahead tracks a selected aircraft and its route. Exit-and-cross/hold instructions plan the continuation to the named runway. Missing mapped connections produce an explanation instead of a fabricated path.
-
-Own navigation, Continue as filed and flight-following approvals resume the unflown flight plan. Expect Approach with Continue as filed restores route guidance while retaining the expected approach. Approved diversions replace the destination and route; Expect Vectors retains heading guidance until a vector or on-course clearance. Diversion replies appear only for a valid named pilot request and retain that request's destination through later navigation edits and readback. STAR approval is hidden without an arrival STAR. Direct To menus refresh from the live flight plan and invalidate removed or moved waypoint selections. Approach clearances resolve the current expected approach when sent. Destination names and coordinates are configured in Radar navigation setup, in nautical miles east/north of the exercise origin.
-
-STAR descent follows instructor-configured arrival waypoints, crossing altitudes and speeds; it requires an arrival name and altitude constraints. These are exercise data, not an imported navigation database. Explicit vectors/altitudes override descend-via guidance. Holding uses the assigned fix/inbound course, selected turn direction, bank-limited half turns and timed outbound legs (60 seconds at or below 14,000 feet; 90 seconds above), with assigned altitude and holding speed caps. Exit Hold resumes the remaining route. Tower speed instructions persist, release at the specified final distance, and adjust toward compatible traffic ahead.
-
-All new motion and command state survives session snapshots, prediction and replay. No database migration is required.
-
-
-### Automatic radar arrivals and traffic callsigns
-
-ILS, GPS and visual arrivals use inbound speed while being vectored, including downwind and after departure. Once aligned on the inbound final corridor, automatic speeds are staged by distance to the threshold: inbound beyond 25 NM, up to 250 kt within 25 NM, 220 kt within 15 NM, 180 kt within 10 NM, 160 kt within 5 NM and the aircraft landing target within 3 NM. A cleared visual approach also uses these speeds while joining final. Aircraft performance limits and configured phase targets apply; explicit speed instructions and trainer manual overrides persist until released. Waypoint speed constraints remain route constraints and do not create permanent manual overrides.
-
-In Automatic, ILS localizer interception is limited to 35 degrees. Crossing final with a steeper unsuccessful intercept triggers a missed approach, including crossings between simulation frames. After localizer interception, more than 100 ft above the glideslope triggers a missed approach; the initial clearance height check remains in place. Automatic missed approaches retain a trainer-only bracketed explanation in the message log, outside radio audio and learner responses.
-
-New aircraft use randomized operators and numbers from 1 to 9999. Callsign and numeric suffix uniqueness are checked on additions, renaming and scenario validation. Scheduled scenario traffic reserves its number before spawning, and removed or renamed traffic keeps its earlier number reserved until a new exercise/attempt. Existing saved snapshots remain readable.
-
-
-### Scope navigation
-
-All training modes use IF 26.4's active ATC map camera limits: 100 m to 10,000,000 m camera altitude with a 45-degree vertical field of view. The flat-map scale in CSS pixels/NM is `height * 1852 / (2 * tan(22.5 degrees) * altitude)`. Limits follow the scope's CSS height, independently of device pixel ratio, and apply to every gesture, recenter/fitting, restored preferences and viewport resizing. Ground/Tower have no separate zoom cap. Stored finite positive scales remain compatible with existing preferences and are clamped to the mounted viewport. This matches allowed camera altitudes; the map remains flat rather than IF's globe.
-
-Scope traffic prediction renders at up to 30 frames per second, independently of the monitor refresh rate. Aircraft positions use transforms to avoid relaying out the scope on each animation frame. Prediction uses elapsed wall time between authoritative session updates; simulation timing and commands remain server controlled.
-
-The trainer toolbar's **Mentee view when paused** selector offers **Hide view** and **Keep view visible**. Both freeze exercise time and block mentee commands. Visible pause lets the mentee inspect the scope and see trainer edits, with a Viewing only banner. Older snapshots default to hidden pause; finishing an exercise always hides the mentee view.
-
-Drag with one finger or the primary mouse button to pan; a swipe coasts and slows after release. Pinch spacing controls zoom proportionally while the moving midpoint pans the map. After lifting one finger, the remaining finger continues panning without a jump. Double-tap (or double-click), hold the second press, and drag upward to zoom in or downward to zoom out, anchored at that press. Scenario point-placement modes keep successive taps as edits. Mouse wheel and trackpad pinch zoom around the pointer; +/− buttons zoom smoothly. New presses, recentering, Escape, focus loss and canceled gestures stop camera inertia. Aircraft vectoring, label placement and taxi route edits take priority. Gestures do not rotate the scope.
-
-ATIS menu parity (IF 26.4): runway DEP/LDG tiles and exclusive EXP ILS/GPS/VISUAL, ten Remarks and Event/Low visibility NOTAMs follow ATISRemarks and ATCEntityControlATIS. Procedures use the authenticated navigation catalogue (SID/STAR only). Frequency sectors use active training facilities within 50 NM, with multiple frequencies of the same Ground/Tower/Approach type. Draft changes remain unpublished until PUBLISH; publishing unchanged selections is allowed. Imported public broadcasts remain explicit and can be switched back to generated ATIS. Optional sector assignments round-trip through session/replay schemas; historical snapshots are unchanged.
-
-
-### Ground route previews
-
-GA leaders brake promptly during rollout, then pace their automatic exit at 5–15 kt against the following arrival, including the distance consumed while braking. They use the first reachable forward exit without a mandatory skip. The leader stays within the runway edges until the following aircraft goes around or the pair ends, stopping if necessary. Exit and parking instructions remain assigned and resume once the conflict ends or is cancelled. Explicit controller holds and genuine obstructions still apply. Runway occupancy uses the mapped pavement edges, independent of wider exit and hold-short routing boundaries. Final automatic go-arounds for GA pairs, cancel-takeoff pairs or occupied runways wait until the arriving aircraft is at or below 50 ft above airport elevation or has reached the landing threshold. Cancel-takeoff conflict labels clear on both aircraft as soon as cancellation is applied, or when a self go-around establishes the missed cancellation; an early controller go-around without cancellation resolves once the aircraft are clear. Completing the pair releases its artificial departure delay and cannot suppress the pending self-go-around radio call. A leader already clear does not force a paired go-around. Exit planning straightens at most three feet of mapped backward skew while rejecting genuinely backward connectors.
-
-In ATCMH Ground, hold an aircraft symbol for 250 ms and drag to create a route. Drag a white control ring to move it or drag the magenta line to insert a via point. Existing controls snap to mapped taxiway/runway lines; nearby parking endpoints take priority. The native-style Current Path list has separate taxiway, threshold and destination rows. Select a row to highlight it; use its checkbox to change Hold. A runway destination defaults to Hold, independently of intermediate crossing holds, as requested for training. Reviewed choices persist by point location when rerouting. Empty-map taps leave the draft unchanged. Keyboard users can focus Plan ground route, then adjust a control with arrow keys (Shift moves farther). Send Taxi or Send Pushback explicitly submits the reviewed geometry; Cancel and Escape discard the draft without sending. Assigned routes use green hollow markers and boxed orange HOLD labels; drafts use magenta geometry, white requested-point rings and boxed point labels. A seeded movement path is not shown as an issued clearance.
-
-Engine-off stationary traffic uses routed pushback; running or moving traffic uses taxi. Staff can change the optional simulated engine state under Flight controls. Existing scenarios fall back to their ground readiness. A pushback route supports one backward push followed by one optional forward pull, with 300 metres per leg. To draw both, place the final pull destination then insert the push endpoint on the line. A completed pushback marks the simulated aircraft ready with engines running. A missing/disconnected network is reported rather than replaced by a straight line. Runway crossings retain their separate clearance/hold-release workflow. Staff route edits remain separate from trainee clearances.
-
-## Natural Earth coastlines
-
-Every radar scope draws the shared Natural Earth 1:10,000,000 coastline behind airport, airspace and traffic overlays, using the airport snapshot’s east/north nautical-mile projection. The layer follows pan/zoom with a constant 0.75 CSS-pixel blue-grey stroke. It has no hit targets or separate visibility switch. Date-line coordinates are unwrapped, and bounded geographic chunks cull off-screen geometry before projection. Traffic animation does not rebuild the coastline index.
-
-The browser fetches `/shared-data/natural-earth/coastline-10m/bfa04cdbcbef/coastline.geojson` once per browser application session. Concurrent scopes, airport changes and remounts share the immutable index; the HTTP cache preserves the versioned download. A 20-second request timeout and failed-request eviction keep the scope usable during outages. Retry coastlines bypasses a cached bad response. No dataset is included in JavaScript bundles, `public/`, application images or normal build steps.
-
-Production serves this path from the separate read-only shared asset service. Native Next.js development proxies `/shared-data/` to the same application’s public host, with no local data copy or container. Browser requests omit credentials. Source/provenance and remote storage are recorded in the shared-assets deployment documentation. Coastlines describe the published Natural Earth basemap; they do not add rivers, lakes, depth data or live shoreline changes.
-
-
-Radar preferences persist locally per signed-in account, airport, training mode and frequency. Scope options, traffic filter, wind altitude, procedure opacity and camera center/zoom restore across sessions and reloads using versioned `sweatbox:scope:v1:` storage keys. Display controls save immediately; camera animation saves are coalesced and flush when the app is backgrounded, the page hides or the scope unmounts, including in Safari Home Screen apps. Settings belong to this browser/app origin and do not sync across devices or a separately installed app. Clearing or blocking storage can remove/prevent saved preferences; corrupt saved fields fall back safely. Procedure selections and operational state are not stored. The old shared airspace-only value is not imported across accounts.
-
-Sequenced crosswind/downwind entries from upwind keep flying straight until the same flight model predicts room behind the assigned predecessor. This includes UWC runway changes and their manual/automatic readbacks. Close traffic on the same circuit leg adjusts speed to open a gap without changing its assigned speed target. The optional `patternEntry` state survives snapshots and replay motion; explicit movement overrides or an invalidated predecessor release it.
-
-UWC stages downwind traffic against a 0.1 NM remaining-distance target and continuously paces both aircraft once their final turns are within 30 degrees of runway heading. Alignment compares remaining distance to each aircraft's own threshold, allowing staggered parallel runways to touch and go together. Temporary IAS targets account for wind, density and heading, use normal aircraft acceleration, and stay between the configured landing speed and 30 kt above it (within performance limits). They converge toward zero difference, tightening near touchdown, without changing assigned speed settings or granting landing clearance. Existing gaps require enough final distance to close naturally; incompatible final-speed envelopes are never forced together. Final pacing ends at touchdown, go-around, runway change, removal or cancellation, and snapshots/replays retain the temporary guidance for smooth prediction.
-
-
-Runway exit completion, paired GA exercises and ordinary occupied-runway checks share one lateral clearance comparison, including projection tolerance at a mapped exit's exact endpoint. Taxi turning and steering limits are braking targets rather than instantaneous speed clamps. Aircraft look ahead across short route nodes to the next hold or endpoint, retaining gradual braking and explicit hold release.
-
-
-## Nearby airport coverage and procedures
-
-Nearby airport coverage uses the existing server-side InfiniteHorizon map overlay with `radiusNm=200&airportLimit=1000&layers=airports,vors&includeApproaches=1`. The provider must support the expanded map radius before releasing either web host. Airports are bounded to 1,000 and nearby runway ends are batched; no nearby procedure geometry is requested. PROC controls, requests and airport-display procedure reads are limited to the controlled airport. Nearby airport information, weather, runways and schematic approach cones remain available independently. The navigation catalogue retains its separate 100 NM waypoint radius.
-
-## Controller strip and radio typography
-
-The controller strip follows Infinite Flight 26.4's two equal rows and 5:3:2 columns: callsign/type, runway/guidance-destination, and ATC. It uses the original regular Fira Sans file recorded in `public/simulator/fonts/FiraSans-IF26.4-NOTICE.txt`, with 12 logical units for strip fields and commands and 14 for runways and message history. Both trainee and mentor live radars use the original regular font. Their text uses the shared display unit (.65 on landscape phones, .75 on touch tablets and 1 on desktop), with the native 96/72 point conversion on touch screens at least 568 CSS pixels wide. Mentor aircraft fields and actions use 12 logical units, runways and radio history use 14, and aircraft labels use 10. Mentor headings retain their hierarchy; toolbar, roster, Radio/Flight/Setup fields, transmission previews and history follow the same text scaling without shrinking panel geometry or touch targets. Command action labels render uppercase. Browser and native device-pixel rounding/rasterization may differ.
-
-Runways show their identifier or `----`, without a `RWY` prefix, and retain landing-clearance green. `controller-strip.ts` formats the separate guidance/destination field from existing structured state, pilot requests and controller instructions, including ILS, GPS, VIS, RV, FF, native Local formatting, STAR and HOLD; missing information shows `----`. These are display values and grant no clearance or guidance. Command labels render uppercase without changing the underlying command text or radio transmission. Both web hosts share the formatter, component, CSS and versioned font asset. These changes are prepared locally and require a later authorized application release.
-
-## Aircraft labels (prepared locally, 25 October 2026)
-
-Both hosts follow IF 26.4 MapControl.RenderAircraftTextATC: a shared presentation clock shows equipment for one second and callsign for two, even while paused. Callsigns longer than 20 characters become 17 characters plus an ellipsis. Native integer truncation, KT units and the constant assigned-altitude > separator are independent of the climb/descent glyph shown above 250 fpm. Tower adds whole nautical miles from the controlled airport using Infinite Flight’s spherical-distance calculation after converting the scope’s local NM coordinates; Ground omits distance. Approach, Departure and Center append the same guidance/destination/runway information as the controller strip, including FF, VIS, STAR and HOLD. Live, rehearsal and replay scopes pass their own message history. Trainer all-frequency scopes use the chosen station; editor/replay all-frequency local views use each aircraft’s Ground/Tower role. The original regular Fira label font, hold/reminder symbols and custom-color dot sit beside the label. Training conflict annotations remain available. Nothing is published or deployed by this change.
-
-
-### Runway geometry checks and versioned repairs
-
-Run `python scripts/audit-runway-geometry.py` to check every current airport JSON,
-including new imports. The importer runs the same checks before writing output:
-finite nonzero endpoints, two distinct runway ends, endpoint length within 10%
-of the supplied length, true headings within 1.5 degrees of the endpoint bearing,
-and a mapped centerline within 0.35 degrees and 20 metres laterally. Runway names
-are normalized (including leading zeroes and reversed pairs); split centerlines
-are joined while crossing and disconnected segments are rejected. Along-axis
-displaced thresholds and small missing pavement segments are allowed, but
-thresholds beyond 10% of the supplied runway length (at least 50 metres) outside
-the mapped span are rejected. These tolerances account for rounded source
-coordinates; they are simulator data checks, not surveyed navigation accuracy.
-
-If a CSV row fails, inspect it against the mapped centerline and available
-navigation endpoints. `--osm-runway-geometry` explicitly selects joined mapped
-endpoints and derives reciprocal true headings; the result must still pass all
-checks. Do not infer true bearings from magnetic runway numbers or force all
-parallel-labelled runways to share a bearing. Imports still require complete OSM
-ways, taxiways and oriented parking; `--radar-only` permits airports without
-parking centerlines. Test importer changes with
-`python scripts/test-import-simulator-data.py`.
-
-The 25 October 2026 audit covered all 32 airports / 132 runway directions and
-corrected 10 pairs at CYYC, KLAS, LGAV, NZAA, ROAH and SCEL. ROAH's two axes use
-the pinned navigation thresholds, independently checked against the mapped
-pavement. Every other repair uses its own mapped centerline. Surface features,
-equipment flags and unflagged runway pairs are unchanged. Current data receive
-new content versions; the original JSONs remain frozen as `*-before-axis-repair`
-snapshots and are registered for saved scenario/session/replay pins. New
-scenarios use the corrected versions; starting a new session from an old pinned
-scenario alone does not change its geometry. Author a new scenario to use the
-new dataset. No stored scenarios or sessions are rewritten by this repair.
-
-
-### Boston Logan (KBOS)
-
-KBOS supports Ground & Tower, Approach and Center with six runway pairs and a pinned 25 October 2026 snapshot. OpenStreetMap airport tiles are merged by element ID; OurAirports supplies the reference position, elevation and runway dimensions. Reviewed joined OSM centreline endpoints provide true runway headings, including the short 15L/33R axis that disagrees with the CSV bearing by 0.396 degrees. The snapshot retains mapped taxiways and oriented parking positions; routes remain schematic training data. Public source bounds, tile URLs and SHA-256 hashes appear in `public/simulator/data-notice.json`. Existing airport snapshots remain unchanged.
-
-A read-only InfiniteHorizon navigation export supplies Boston facilities, twelve runway ends and approach equipment. ILS is available on 04R, 22L, 27, 15R and 33L; all twelve ends have schematic GPS and visual training approaches. These are simulator guides rather than published procedure geometry. Magnetic headings use the existing pinned WMM-2025 model/date.
-
-
-## Approach split positions (prepared locally)
-
-New exercises activate the first pinned channel for each selected controller service. Explicit saved facility activity remains authoritative. Airport information lists active channels, their current trainee usernames, and configured position names; Traffic/ATIS/external simulated facilities are labelled separately.
-
-Approach scenarios and paused Approach sessions can define one to twelve named controller positions, bounded by the airport's distinct available Approach channels. Initial/Final, North/South and North/South/Final are editable training presets, not published sector geometry. Every position has a stable ID and a distinct facility ID/MHz. Scenario traffic and scheduled spawns may choose a starting position; missing legacy ownership maps to the first position. A controller-position condition waits for a pilot transmission on the destination position. Geographic names are advisory and never retune an aircraft automatically. Mixed Center/Approach staffing remains a later extension.
-
-In the staff Session toolbar, open Controller positions, pause before changing a layout, and assign each position. Open position links in separate windows to test with the same account assigned to more than one position. A live seat belongs to a position and window token; duplicate occupancy is rejected. Each trainee sees their own strips/messages and can command only their position's aircraft. Staff retain the shared traffic overview, specific channel/occupant labels, manual aircraft-position reassignment and All/selected-position radio monitoring. The first configured position publishes the single shared ATIS in split sessions; other positions can read it. Demonstrations target one position, with one presenter at a time.
-
-Contact Other Frequency offers connected destination positions. The sender retains ownership until the manual or automatic pilot readback assigns the transfer; the receiving position then gets a check-in. Guidance and clearances remain intact. Offline destinations and stale source commands are rejected by the server. Missing positions prevent Play; explicit leaving or lease expiry pauses the session so staff can reconnect or combine positions. All views share the existing locked server clock.
-
-Layouts, actual channel ownership, command authorship, position participants and per-position feedback are retained in replay state. Published scenario revisions are unchanged when staffing is adapted in a live session: an explicit runtime positionLayout override is stored for scheduled spawns and restarts. Legacy snapshots and replays remain supported without historical rewriting.
-
-The MariaDB schema includes the nullable `position_state` column for controller assignments and leases. Layout and aircraft state remain in the existing snapshots, and scenario layouts remain in versioned definitions.
-
-
-## Airport departures
-
-In radar and Ground & Tower scenarios or live sessions, Add aircraft can select a departure airport and runway. Right-clicking near a usable airport offers **Spawn aircraft at [ICAO]**, with that airport preselected. Nearby airport choices depend on map data containing an elevation and runway endpoints; the controlled airport remains available if the map service is unavailable. The chosen geometry and elevation are stored with the aircraft for scenarios, sessions and replays.
-
-Radar departures maintain runway heading and continue climbing until assigned an altitude or reaching the aircraft's performance ceiling. In Ground & Tower, the automatic departure climbs to 1,500 ft above the controlled airport and then turns toward its overhead. A heading instruction replaces the overhead turn while the climb continues. A departure airport at or above the overhead altitude, or an aircraft unable to reach it, cannot be selected for this automatic takeoff. Other ground and circuit clearances retain their normal behavior.
-
-
-### Radar separation and approach feedback
-
-In Approach and Center exercises, staff separation checks include airborne local traffic when at least one aircraft is under Approach or Center control. Tower-only pairs are excluded. Center sessions use the configured sector range. Same-runway established finals use 2.5 NM horizontal separation, with 1,000 ft vertical separation accepted. Other qualifying pairs use 3 NM or 1,000 ft. Ground and Tower exercises continue to omit these incidents. Replay incidents are calculated using the current rules.
-
-As a simplified simulator training rule, independent parallel ILS finals are automatically enabled for Brussels 25L/25R and the Istanbul arrival sets 16R/17L/18 and 34L/35R/36. Both aircraft must be established, within 0.1 NM of their respective centerlines, and tracking within 10 degrees of final. Deviations restore ordinary separation checks. This is not a complete simulation of the published procedures, monitoring, weather, equipment or breakout requirements. Other airport pairs and visual/GPS combinations do not receive this exemption.
-
-Staff approach feedback records intercepts above 30 degrees at establishment; 45 degrees remains the capture limit. GPS route joins anticipate the turn, and stalled GPS rejoins and ILS localizer intercepts can initiate an explained automatic missed approach.
-
-Automatic final-approach safety uses a simulator decision height of 200 feet above destination elevation (or the threshold if already passed). The check continues below that height for newly occupied runways; it is independent of automatic readback. A local runway-heading go-around climbs to circuit altitude (airport elevation plus the standard pattern height) and holds runway heading until another instruction. Automatic radar missed approaches use the approach missed heading and the next supported altitude at or above both current altitude and 2,000 feet above destination elevation. These are simulator training defaults, not published procedures.
-# Procedure altitude profiles
-
-Adding a SID, STAR or approach (including a typed route) enables **Follow planned climbs and descents**. Procedure points retain the provider's `altitudeConstraint` minimum/maximum in whole feet MSL, including heights outside the controller menu grid. Equal bounds mean an exact height. Minimums and windows protect the active crossing floor; upper restrictions farther along the route can start descent before an intervening unrestricted fix. An authored altitude target overrides the imported restriction; controller altitude instructions suspend the profile as before. Current live heading/approach guidance is preserved when adding a route. Procedure imports do not issue an approach clearance. Existing scenarios, sessions and replays are not backfilled; re-add a procedure to obtain its current restrictions. The InfiniteHorizon training-navigation provider must supply these optional fields; older providers still return usable geometry without inventing altitudes.
-
-
-### Cruise altitude and descent planning
-
-Choose **Cruise altitude** in **Routes** and enable **Follow planned climbs and descents**. Automatic uses route distance to the first upper restriction (or the route end), aircraft type and departure elevation to choose a bounded training cruise level; an airborne arrival without a selected cruise altitude retains its current level. A chosen altitude is stored as optional `cruiseAltitude` in feet MSL; null/omitted means Automatic. Continue as Filed and filed departures enable the profile when no controller altitude is assigned. Waypoint altitude targets and imported bounds apply at the fixes. Descent planning follows the remaining route, wind-derived ground speed, modeled descent rate and waypoint turn anticipation, with a twenty-second reserve. Once descent begins its crossing-altitude target stays stable; the aircraft does not climb back to cruise after passing the restriction. These simplified training assumptions do not reconstruct published vertical guidance, account for terrain or guarantee physically impossible restrictions. Explicit controller altitude instructions suspend the profile. Saved scenarios, snapshots and compact replays retain cruise and descent state. Adding an approach still requires a separate approach clearance.
+See [simulator data sources and licensing](../../docs/simulator-sources.md) for
+provenance and import guidance.
